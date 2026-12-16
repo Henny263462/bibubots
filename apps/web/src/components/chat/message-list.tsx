@@ -9,17 +9,19 @@ import { useShallow } from "zustand/react/shallow";
 import { BotAvatar, useBotAvatarState } from "@/components/bots/bot-avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
-import { cn, errorMessage, formatDayLabel, formatTime, startOfDay } from "@/lib/utils";
+import { cn, errorMessage, formatDayLabel, startOfDay } from "@/lib/utils";
 import { useApp, type Activity } from "@/store/app";
 import { getSocket, loadLatestMessages } from "@/store/realtime";
 import { MessageBody, MessageRow } from "./message-item";
+import { stepParts } from "./worklog";
 
 type Item =
   | { type: "day"; key: string; label: string }
   | { type: "group"; key: string; authorKind: "user" | "bot"; authorId: string | null; messages: Message[] }
   | { type: "system"; key: string; message: Message };
 
-const GROUP_GAP = 5 * 60_000;
+/** Consecutive messages from the same author within this window stack into one bubble group. */
+const GROUP_GAP = 2 * 60_000;
 
 function buildItems(messages: Message[]): Item[] {
   const out: Item[] = [];
@@ -50,14 +52,21 @@ function buildItems(messages: Message[]): Item[] {
   return out;
 }
 
-function BotName({ botId, time }: { botId: string | null; time: string }) {
+// Stable objects so memoized rows don't re-render just because the list did.
+const POS = {
+  solo: { first: true, last: true },
+  first: { first: true, last: false },
+  middle: { first: false, last: false },
+  last: { first: false, last: true },
+} as const;
+
+function stackPos(i: number, n: number) {
+  return n === 1 ? POS.solo : i === 0 ? POS.first : i === n - 1 ? POS.last : POS.middle;
+}
+
+function BotName({ botId }: { botId: string | null }) {
   const name = useApp((s) => (botId ? (s.bots[botId]?.name ?? "Bot") : "Bot"));
-  return (
-    <div className="mb-1 flex items-baseline gap-2">
-      <span className="text-[13.5px] font-semibold">{name}</span>
-      <span className="text-[11.5px] text-muted">{formatTime(time)}</span>
-    </div>
-  );
+  return <div className="mb-0.5 pl-11 text-[12.5px] font-medium text-muted">{name}</div>;
 }
 
 function TypingRow({ botId, activity }: { botId: string; activity: Activity }) {
@@ -69,18 +78,17 @@ function TypingRow({ botId, activity }: { botId: string; activity: Activity }) {
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      className="flex items-center gap-3 py-1.5"
+      className="mt-4 flex items-end gap-2"
     >
       <BotAvatar botId={botId} size={32} />
-      <div className="flex items-center gap-2 text-[13px] text-muted">
-        <span>
-          {name} {activity === "working" || state === "working" ? "arbeitet" : "denkt nach"}
-        </span>
-        <span className="inline-flex gap-0.5">
-          <span className="typing-dot size-1 rounded-full bg-current" />
-          <span className="typing-dot size-1 rounded-full bg-current" />
-          <span className="typing-dot size-1 rounded-full bg-current" />
-        </span>
+      <div
+        className="bubble bubble-bot inline-flex min-h-9 items-center gap-1 rounded-[18px] rounded-bl-[6px] px-3.5"
+        role="status"
+        aria-label={`${name} ${activity === "working" || state === "working" ? "arbeitet" : "denkt nach"}`}
+      >
+        <span className="typing-dot size-1.5 rounded-full bg-muted" />
+        <span className="typing-dot size-1.5 rounded-full bg-muted" />
+        <span className="typing-dot size-1.5 rounded-full bg-muted" />
       </div>
     </motion.div>
   );
@@ -165,25 +173,39 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
   }, [firstId]);
 
   // Load older when the top sentinel becomes visible.
-  const loadOlder = useCallback(async () => {
+  /** Fetches one older page (shared by infinite scroll and reply jumps). Resolves false at the start. */
+  const inflight = useRef<Promise<boolean> | null>(null);
+  const fetchOlder = useCallback((): Promise<boolean> => {
+    if (inflight.current) return inflight.current;
     const st = useApp.getState();
     const cur = st.convMessages[convId];
     const el = scrollRef.current;
-    if (!cur?.hasMore || loadingOlder || !el) return;
-    const before = cur.ids.find((id) => !id.startsWith("local_"));
-    if (!before) return;
-    setLoadingOlder(true);
+    const before = cur?.ids.find((id) => !id.startsWith("local_"));
+    if (!cur?.hasMore || !el || !before) return Promise.resolve(false);
+    const p = (async () => {
+      setLoadingOlder(true);
+      try {
+        const res = await api.call("GET /api/conversations/:id/messages", { params: { id: convId }, query: { before, limit: 50 } });
+        restore.current = { height: el.scrollHeight, top: el.scrollTop };
+        useApp.getState().upsertMessages(res.messages, { conversationId: convId, hasMore: res.hasMore, older: true });
+        if (!res.messages.length) restore.current = null;
+        return res.hasMore && res.messages.length > 0;
+      } finally {
+        setLoadingOlder(false);
+        inflight.current = null;
+      }
+    })();
+    inflight.current = p;
+    return p;
+  }, [convId]);
+
+  const loadOlder = useCallback(async () => {
     try {
-      const res = await api.call("GET /api/conversations/:id/messages", { params: { id: convId }, query: { before, limit: 50 } });
-      restore.current = { height: el.scrollHeight, top: el.scrollTop };
-      st.upsertMessages(res.messages, { conversationId: convId, hasMore: res.hasMore, older: true });
-      if (!res.messages.length) restore.current = null;
+      await fetchOlder();
     } catch (err) {
       toast.error(errorMessage(err));
-    } finally {
-      setLoadingOlder(false);
     }
-  }, [convId, loadingOlder]);
+  }, [fetchOlder]);
 
   useEffect(() => {
     const el = topRef.current;
@@ -212,15 +234,44 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
     };
   }, [convId, lastId]);
 
-  const jumpTo = useCallback((id: string) => {
-    const el = document.getElementById(`msg-${id}`);
-    if (!el) {
-      toast("Die Nachricht ist weiter oben im Verlauf.");
-      return;
-    }
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.animate([{ backgroundColor: "var(--hover)" }, { backgroundColor: "transparent" }], { duration: 1200, easing: "ease-out" });
-  }, []);
+  // Reply quotes: scroll to the original (loading older pages if needed) and briefly highlight it.
+  const jumping = useRef(false);
+  const jumpTo = useCallback(
+    async (id: string) => {
+      const highlight = (el: HTMLElement) => {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        const bubbles = [...el.querySelectorAll<HTMLElement>("[data-bubble]")];
+        for (const t of bubbles.length ? bubbles : [el]) {
+          t.animate(
+            [{ boxShadow: "0 0 0 2px color-mix(in srgb, var(--fg) 45%, transparent)" }, { boxShadow: "0 0 0 2px transparent" }],
+            { duration: 1600, easing: "ease-out" },
+          );
+        }
+      };
+      const found = document.getElementById(`msg-${id}`);
+      if (found) return highlight(found);
+      if (jumping.current) return;
+      jumping.current = true;
+      const t = toast.loading("Suche die Nachricht …");
+      try {
+        for (let page = 0; page < 30; page++) {
+          if (useApp.getState().convMessages[convId]?.ids.includes(id)) break;
+          if (!(await fetchOlder())) break;
+        }
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const el = document.getElementById(`msg-${id}`);
+        toast.dismiss(t);
+        if (el) highlight(el);
+        else toast("Die Nachricht wurde nicht gefunden.");
+      } catch (err) {
+        toast.dismiss(t);
+        toast.error(errorMessage(err));
+      } finally {
+        jumping.current = false;
+      }
+    },
+    [convId, fetchOlder],
+  );
 
   const streamingBots = new Set(messages.filter((m) => m.status === "streaming" && m.author.kind === "bot").map((m) => m.author.id));
   const typing = Object.entries(activity ?? {}).filter(([botId]) => !streamingBots.has(botId));
@@ -253,32 +304,48 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
               return (
                 <div key={item.key} className="my-2 flex justify-center px-6 text-center">
                   <div className="max-w-md text-[12.5px] text-muted">
-                    <MessageBody message={item.message} variant="bot" />
+                    <MessageBody message={item.message} variant="plain" />
                   </div>
                 </div>
               );
             }
-            const mine = item.authorKind === "user" && item.authorId === meId;
-            if (mine || item.authorKind === "user") {
+            const n = item.messages.length;
+            if (item.authorKind === "user") {
               return (
-                <div key={item.key} className="mt-3 flex flex-col gap-1">
+                <div key={item.key} className="mt-3 flex flex-col gap-[3px]">
                   {item.messages.map((m, i) => (
-                    <MessageRow key={m.id} message={m} mine showTime={i === item.messages.length - 1} onJump={jumpTo} animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500} />
+                    <MessageRow
+                      key={m.id}
+                      message={m}
+                      mine
+                      showTime={i === n - 1}
+                      pos={stackPos(i, n)}
+                      onJump={jumpTo}
+                      animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500}
+                    />
                   ))}
                 </div>
               );
             }
+            const groupKey = item.messages.map((m) => m.id).join(",");
+            const groupSteps = item.messages.reduce((sum, m) => sum + stepParts(m.parts).length, 0);
             return (
-              <div key={item.key} className="mt-4 flex gap-3">
-                <div className="w-8 shrink-0 pt-0.5">{item.authorId ? <BotAvatar botId={item.authorId} size={32} /> : null}</div>
-                <div className="min-w-0 flex-1">
-                  <BotName botId={item.authorId} time={item.messages[0]!.createdAt} />
-                  <div className="flex flex-col gap-2.5">
-                    {item.messages.map((m) => (
-                      <MessageRow key={m.id} message={m} mine={false} showTime={false} onJump={jumpTo} animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500} />
-                    ))}
-                  </div>
-                </div>
+              <div key={item.key} className="group/stack mt-4 flex flex-col gap-[3px]">
+                {conversation.kind === "group" ? <BotName botId={item.authorId} /> : null}
+                {item.messages.map((m, i) => (
+                  <MessageRow
+                    key={m.id}
+                    message={m}
+                    mine={false}
+                    showTime={false}
+                    pos={stackPos(i, n)}
+                    showAvatar={i === n - 1}
+                    groupKey={groupKey}
+                    groupSteps={groupSteps}
+                    onJump={jumpTo}
+                    animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500}
+                  />
+                ))}
               </div>
             );
           })}

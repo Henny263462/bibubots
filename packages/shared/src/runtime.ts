@@ -11,6 +11,12 @@ export const CODEX_HOME = `${BOX_HOME}/.harness/codex`;
 /** Marker a bot can answer with to stay silent in a group. */
 export const SILENT = "[[silent]]";
 
+/**
+ * Marker a bot writes between chat bubbles ("Mach ich!" [[split]] "Hier ist das Ergebnis …").
+ * Core ends the current bot message there and continues in a new one; the marker is never shown.
+ */
+export const SPLIT = "[[split]]";
+
 /** MCP server name as seen by harnesses (tools appear as mcp__bibu__<tool> in Claude). */
 export const MCP_SERVER_NAME = "bibu";
 

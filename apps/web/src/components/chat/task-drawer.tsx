@@ -38,10 +38,10 @@ function Transcript({ taskId }: { taskId: string }) {
         m.author.kind === "user" || m.author.kind === "system" ? (
           <div key={m.id} className="rounded-2xl bg-surface px-3.5 py-2.5 text-[13px]">
             <div className="mb-1 text-[11px] font-medium tracking-wide text-muted uppercase">{m.author.kind === "user" ? "Du" : "System"}</div>
-            <MessageBody message={m} variant="bot" />
+            <MessageBody message={m} variant="plain" />
           </div>
         ) : (
-          <MessageBody key={m.id} message={m} variant="bot" />
+          <MessageBody key={m.id} message={m} variant="plain" />
         ),
       )}
       <div ref={endRef} />

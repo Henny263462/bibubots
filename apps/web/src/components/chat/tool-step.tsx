@@ -52,7 +52,7 @@ export function toolIcon(tool: string) {
   return ICONS.find(([re]) => re.test(name))?.[1] ?? Wrench;
 }
 
-function formatInput(input: unknown): string | null {
+export function formatInput(input: unknown): string | null {
   if (input === undefined || input === null) return null;
   if (typeof input === "string") return input;
   try {

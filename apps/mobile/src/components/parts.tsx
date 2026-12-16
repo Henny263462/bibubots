@@ -1,11 +1,12 @@
 import type { Approval, ApprovalAnswer, Message, MessagePart, Reaction, Task } from '@bibubots/shared';
 import { useQuery } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, LinearTransition, useAnimatedStyle, useSharedValue, withTiming, withRepeat, Easing, type SharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, LinearTransition, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, withRepeat, Easing, type SharedValue } from 'react-native-reanimated';
 
 import { harnessLabel } from '@/lib/bots';
 import { duration, fileSize, RISK_LABEL, TASK_STATUS_LABEL } from '@/lib/format';
@@ -62,10 +63,12 @@ function Dot({ t, i, color }: { t: SharedValue<number>; i: number; color: string
 
 export function TypingDots({ color }: { color?: string }) {
   const c = useColors();
+  const reduced = useReducedMotion();
   const t = useSharedValue(0);
   useEffect(() => {
-    t.set(withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true));
-  }, [t]);
+    // Reduce motion: three static dots at mixed opacity instead of the pulse.
+    t.set(reduced ? 0.25 : withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true));
+  }, [t, reduced]);
   return (
     <View style={{ flexDirection: 'row', gap: 4, paddingVertical: 8 }}>
       {[0, 1, 2].map((i) => (
@@ -91,9 +94,41 @@ function stringify(v: unknown, max: number): string {
   return s.length > max ? `${s.slice(0, max)}\n…` : s;
 }
 
-export function ToolStep({ part }: { part: ToolPart }) {
+const TOOL_STATUS_LABEL: Record<ToolPart['status'], string> = { running: 'läuft', done: 'fertig', error: 'Fehler', denied: 'abgelehnt' };
+
+function MonoBlock({ label, text, muted }: { label: string; text: string; muted?: boolean }) {
+  const c = useColors();
+  return (
+    <View style={[styles.mono, { backgroundColor: c.bg, borderColor: c.line }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Txt variant="tiny" muted>
+          {label}
+        </Txt>
+        <Press
+          hitSlop={8}
+          accessibilityLabel={`${label} kopieren`}
+          onPress={() => {
+            void Clipboard.setStringAsync(text);
+            haptic.select();
+            showToast('success', 'Kopiert');
+          }}>
+          <Icon name="copy" size={14} color={c.muted} />
+        </Press>
+      </View>
+      <Txt variant="mono" muted={muted} selectable>
+        {text}
+      </Txt>
+    </View>
+  );
+}
+
+/** `detailed`: worklog sheet variant with status label and copyable input/output. */
+export function ToolStep({ part, detailed }: { part: ToolPart; detailed?: boolean }) {
   const c = useColors();
   const [open, setOpen] = useState(false);
+  const live = !!detailed && part.status === 'running' && !!part.startedAt;
+  const now = useNow(1000, live);
+  const took = detailed && part.startedAt && (part.endedAt || live) ? duration(part.startedAt, part.endedAt ?? new Date(now).toISOString()) : '';
   const color = part.status === 'error' ? c.danger : part.status === 'denied' ? c.warning : c.muted;
   return (
     <Animated.View layout={LinearTransition.duration(motion.base)} style={[styles.tool, { borderColor: c.line, backgroundColor: c.surface }]}>
@@ -102,6 +137,12 @@ export function ToolStep({ part }: { part: ToolPart }) {
         <Txt variant="small" numberOfLines={1} style={{ flex: 1 }}>
           {part.title || part.tool}
         </Txt>
+        {detailed ? (
+          <Txt variant="tiny" muted color={part.status === 'error' ? c.danger : undefined}>
+            {TOOL_STATUS_LABEL[part.status]}
+            {took ? ` · ${took}` : ''}
+          </Txt>
+        ) : null}
         <Chevron open={open} color={c.muted} />
       </Press>
       {open ? (
@@ -109,14 +150,20 @@ export function ToolStep({ part }: { part: ToolPart }) {
           <Txt variant="tiny" muted>
             {part.tool}
           </Txt>
-          {part.input !== undefined ? (
+          {detailed ? (
+            <>
+              {part.input !== undefined ? <MonoBlock label="Eingabe" text={stringify(part.input, 20000)} /> : null}
+              {part.output ? <MonoBlock label="Ausgabe" text={stringify(part.output, 20000)} muted /> : null}
+            </>
+          ) : null}
+          {!detailed && part.input !== undefined ? (
             <View style={[styles.mono, { backgroundColor: c.bg, borderColor: c.line }]}>
               <Txt variant="mono" numberOfLines={30}>
                 {stringify(part.input, 1500)}
               </Txt>
             </View>
           ) : null}
-          {part.output ? (
+          {!detailed && part.output ? (
             <View style={[styles.mono, { backgroundColor: c.bg, borderColor: c.line }]}>
               <Txt variant="mono" muted numberOfLines={40}>
                 {stringify(part.output, 2500)}
@@ -373,7 +420,8 @@ export function ApprovalCard({ approvalId, approval: given, showBot }: { approva
 
 // ---------- notice ----------
 
-export function NoticeView({ part }: { part: Extract<MessagePart, { type: 'notice' }> }) {
+/** `step`: left-aligned worklog variant instead of the centered chat pill. */
+export function NoticeView({ part, step }: { part: Extract<MessagePart, { type: 'notice' }>; step?: boolean }) {
   const c = useColors();
   const [state, setState] = useState<'idle' | 'busy' | 'undone'>('idle');
   async function undo() {
@@ -389,7 +437,7 @@ export function NoticeView({ part }: { part: Extract<MessagePart, { type: 'notic
     }
   }
   return (
-    <View style={[styles.notice, { backgroundColor: c.surface, borderColor: c.line }]}>
+    <View style={[styles.notice, step && styles.noticeStep, { backgroundColor: c.surface, borderColor: c.line }]}>
       <Icon name="sparkles" size={14} color={c.muted} />
       <Txt variant="small" muted style={{ flexShrink: 1, textDecorationLine: state === 'undone' ? 'line-through' : 'none' }}>
         {part.text}
@@ -463,6 +511,7 @@ const styles = StyleSheet.create({
   approval: { borderRadius: radius.card, borderWidth: 1, padding: space.lg, gap: 8 },
   riskPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   notice: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 14, paddingVertical: 8, alignSelf: 'center', maxWidth: '92%' },
+  noticeStep: { alignSelf: 'stretch', borderRadius: 14, maxWidth: '100%', paddingVertical: 10, justifyContent: 'space-between' },
   reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 4 },
   reaction: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 8, height: 28 },
 });

@@ -72,6 +72,8 @@ export interface AppState {
   /** In group chats: which member bot the panel shows (null = group settings). */
   panelBotId: string | null;
   taskDrawerId: string | null;
+  /** Messages whose worklog (tool, thinking and notice steps) is open in the drawer, in order. */
+  worklogMessageIds: string[] | null;
   createBotOpen: boolean;
   createGroupOpen: boolean;
 
@@ -98,6 +100,7 @@ export interface AppState {
   setReplyTo(conversationId: string, messageId: string | null): void;
   setPanel(p: Partial<Pick<AppState, "panelOpen" | "sheetOpen" | "panelTab" | "panelBotId">>): void;
   openTask(id: string | null): void;
+  openWorklog(messageIds: string | string[] | null): void;
   setCreateBotOpen(v: boolean): void;
   setCreateGroupOpen(v: boolean): void;
   markRead(conversationId: string): void;
@@ -197,6 +200,7 @@ const initial = () => ({
   panelTab: "profile" as PanelTab,
   panelBotId: null,
   taskDrawerId: null,
+  worklogMessageIds: null,
   createBotOpen: false,
   createGroupOpen: false,
 });
@@ -525,6 +529,9 @@ export const useApp = create<AppState>()((set, get) => {
 
     openTask(id) {
       set({ taskDrawerId: id });
+    },
+    openWorklog(ids) {
+      set({ worklogMessageIds: ids === null ? null : Array.isArray(ids) ? ids : [ids] });
     },
     setCreateBotOpen(v) {
       set({ createBotOpen: v });

@@ -1,5 +1,5 @@
 import type { Conversation, MemberRef, Message, MessagePart, Reaction } from "@bibubots/shared";
-import { and, asc, count, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { Core } from "../core.js";
 import { bots, conversationMembers, conversations, messages, reactions } from "../db/schema.js";
 import { newId } from "../ids.js";
@@ -33,6 +33,27 @@ export class ChatService {
       .where(and(eq(conversations.id, id), eq(conversations.userId, userId), isNull(conversations.deletedAt)));
     if (!row) throw notFound("Chat");
     return row;
+  }
+
+  /**
+   * Resolve a message reference within one conversation: a full id (msg_…) or a short ref
+   * ("#a1b2" / "a1b2", the last chars of the id; newest match wins).
+   */
+  async resolveMessageRef(conversationId: string, ref: string): Promise<MessageRow | null> {
+    const r = ref.trim().replace(/^#/, "");
+    if (!r) return null;
+    if (r.startsWith("msg_")) {
+      const row = await this.messageRow(r);
+      return row && row.conversationId === conversationId ? row : null;
+    }
+    if (!/^[A-Za-z0-9]{3,26}$/.test(r)) return null;
+    const [row] = await this.db
+      .select()
+      .from(messages)
+      .where(and(eq(messages.conversationId, conversationId), ilike(messages.id, `%${r}`)))
+      .orderBy(desc(messages.id))
+      .limit(1);
+    return row ?? null;
   }
 
   async conversationById(id: string): Promise<ConversationRow | undefined> {

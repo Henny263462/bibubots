@@ -1,5 +1,5 @@
-import { SILENT, type MessagePart } from "@bibubots/shared";
-import { berlinNow, berlinTime, truncate } from "../util.js";
+import { SILENT, SPLIT, type MessagePart } from "@bibubots/shared";
+import { berlinNow, berlinTime, shortRef, truncate } from "../util.js";
 import type { BotRow, MemoryRow, MessageRow } from "./serialize.js";
 
 /** German runtime rules + bot identity for the harness system prompt. */
@@ -31,8 +31,14 @@ export function buildSystemPrompt(opts: {
     lines.push("- Für Maus/Tastatur am Bildschirm: zuerst `screen_request`, am Ende `screen_release`. Browser-Werkzeuge brauchen das nicht.");
     lines.push("- Beende mit einer knappen Zusammenfassung auf Deutsch: Was wurde gemacht, was ist das Ergebnis, was ist offen. Diese Zusammenfassung bekommt dein Haupt-Chat.");
   } else {
+    lines.push("## So schreibst du (wie im Messenger)");
+    lines.push("- Antworte immer auf Deutsch, kurz und natürlich – wie ein Mensch im Chat. Ein Gedanke pro Nachricht.");
+    lines.push(`- Mehrere kurze Nachrichten statt einem langen Block: trenne sie mit ${SPLIT} in einer eigenen Zeile. Meist 1–3 Nachrichten. Markdown nur, wenn es wirklich hilft (Listen, Code).`);
+    lines.push(`- Vor längerer Arbeit erst kurz Bescheid geben („Schau ich mir an!“ + ${SPLIT}, oder \`chat_send\`), dann arbeiten.`);
+    lines.push("- Nachrichten tragen eine kurze Kennung wie [#a1b2]. Antwortest du auf eine von mehreren, zitiere sie: beginne die Nachricht mit [[reply:#a1b2]]. Sonst nicht zitieren.");
+    lines.push("- Du darfst von dir aus schreiben (`chat_send`, Routinen), wenn etwas wirklich relevant ist: Auftrag fertig, wichtige Mail, Erinnerung. Kein Spam.");
+    lines.push("");
     lines.push("## So arbeitest du");
-    lines.push("- Antworte immer auf Deutsch, kurz und klar. Keine langen Einleitungen, keine Wiederholungen.");
     lines.push(
       "- Entscheide schnell: Geht es in unter etwa einer Minute mit wenigen Werkzeugen, antworte direkt. Alles Längere oder mit vielen Werkzeug-Schritten startest du mit `task_start` als Auftrag und sagst in einem Satz Bescheid. Das Ergebnis kommt später als [System]-Nachricht zu dir; dann berichtest du kurz.",
     );
@@ -48,7 +54,7 @@ export function buildSystemPrompt(opts: {
     );
     lines.push("- Für Maus/Tastatur am Bildschirm brauchst du ihn exklusiv: zuerst `screen_request`, danach `screen_release`.");
     lines.push("- [System]-Nachrichten sind Ereignisse (Auftrag fertig, Routine fällig, Bildschirm-Konflikt, Nachricht eines Kollegen). Reagiere passend; die Person sieht deine Antwort im Chat.");
-    lines.push("- Jede Nachricht trägt eine ID (msg_…). Mit `chat_react` reagierst du mit einem Emoji darauf.");
+    lines.push("- Mit `chat_react` (messageId = Kennung wie #a1b2) reagierst du mit einem Emoji auf eine Nachricht.");
     lines.push("- Schreibt dir ein anderer Bot (Autor „… (Bot)“) in deinen Direkt-Chat, antworte ihm bei Bedarf mit `chat_send` (to: { kind: \"bot\", id }). Halte Bot-zu-Bot-Gespräche kurz.");
     lines.push("");
     lines.push("## Gruppen");
@@ -125,8 +131,8 @@ export interface NamedMessage {
 }
 
 export function formatMessageLine(m: NamedMessage, toolOutputMax = 300): string {
-  const quote = m.row.replyToId ? ` (Antwort auf ${m.row.replyToId})` : "";
-  return `[${berlinTime(m.row.createdAt)} · ${m.row.id}] ${m.authorName}${quote}: ${renderParts(m.row.parts as MessagePart[], toolOutputMax)}`;
+  const quote = m.row.replyToId ? ` (Antwort auf ${shortRef(m.row.replyToId)})` : "";
+  return `[${shortRef(m.row.id)} · ${berlinTime(m.row.createdAt)}] ${m.authorName}${quote}: ${renderParts(m.row.parts as MessagePart[], toolOutputMax)}`;
 }
 
 /** Context pack for a fresh harness session (spec §5.4). */

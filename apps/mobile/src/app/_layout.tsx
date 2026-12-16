@@ -63,6 +63,7 @@ export default function RootLayout() {
                   <Stack.Screen name="group/[id]" />
                   <Stack.Screen name="task/[id]" />
                   <Stack.Screen name="archived" />
+                  <Stack.Screen name="worklog" options={{ presentation: 'modal' }} />
                   <Stack.Screen name="harness-login" options={{ presentation: 'modal' }} />
                 </Stack.Protected>
                 <Stack.Protected guard={status !== 'signedIn'}>

@@ -183,6 +183,9 @@ export const MessagePart = z.discriminatedUnion("type", [
     input: z.unknown().optional(),
     output: z.string().optional(),
     status: ToolStepStatus,
+    /** ISO times set by core when the step starts / ends (for durations in the worklog). */
+    startedAt: z.string().optional(),
+    endedAt: z.string().optional(),
   }),
   z.object({ type: z.literal("task"), taskId: z.string() }),
   z.object({ type: z.literal("approval"), approvalId: z.string() }),
@@ -379,6 +382,12 @@ export type InstanceSettings = z.infer<typeof InstanceSettings>;
 export const UserSettings = z.object({
   theme: z.enum(["light", "dark", "system"]).default("system"),
   killSwitch: z.boolean().default(false),
+  /**
+   * false (default, like Grok Bot): tool and thinking steps are hidden in the chat; a short status line
+   * shows what the bot is doing, and the full worklog opens via context menu / long press.
+   * true: tool and thinking steps are shown inline.
+   */
+  showToolSteps: z.boolean().default(false),
   notifications: z
     .object({ approvals: z.boolean().default(true), taskDone: z.boolean().default(true), botMessages: z.boolean().default(true) })
     .default({ approvals: true, taskDone: true, botMessages: true }),

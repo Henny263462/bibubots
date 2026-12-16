@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import {
   MCP_SERVER_NAME,
   SILENT,
+  SPLIT,
   botDir,
   type BotEvent,
   type BoxEvent,
@@ -14,7 +15,7 @@ import type { BoxRef } from "../box/manager.js";
 import type { Core } from "../core.js";
 import { attachments, bots, harnessSessions, memories, messages, usage, users } from "../db/schema.js";
 import { newId } from "../ids.js";
-import { deferred, errorMessage, logger, truncate, type Deferred } from "../util.js";
+import { deferred, errorMessage, logger, shortRef, truncate, type Deferred } from "../util.js";
 import { buildContextPack, buildSystemPrompt, formatMessageLine, type NamedMessage } from "./prompt.js";
 import { textOf, type BotRow, type ConversationRow, type MessageRow } from "./serialize.js";
 import { decideWake } from "./wake.js";
@@ -43,13 +44,16 @@ export interface Run {
   sessionKey: string;
   /** Highest message id included as input (main sessions). */
   syncedUpTo: string | null;
-  message: MessageRow | null;
-  parts: MessagePart[];
-  textKeys: Map<string, number>;
-  thinkingKeys: Map<string, number>;
-  toolCalls: Map<string, number>;
-  /** Parts whose text is withheld because it may become exactly [[silent]]. */
-  held: Set<number>;
+  /** Current chat bubble; main runs may produce several (split marker or text → tool). */
+  bubble: Bubble;
+  bubbles: Bubble[];
+  toolCalls: Map<string, { bubble: Bubble; index: number }>;
+  /** Possible partial [[split]] at the end of a text delta, per message key. */
+  splitCarry: Map<string, string>;
+  /** Raw streamed text per message key (to reconcile text.done). */
+  rawText: Map<string, string>;
+  /** Message that woke the bot; quoted by the first bubble when `force` or no longer the latest. */
+  replyTrigger: { id: string; force: boolean } | null;
   finalText: string | null;
   error: string | null;
   interrupted: boolean;
@@ -57,9 +61,38 @@ export interface Run {
   lastEventAt: number;
   chain: Promise<void>;
   done: Deferred<RunResult>;
-  persistTimer: ReturnType<typeof setTimeout> | null;
   watchdog: ReturnType<typeof setInterval> | null;
 }
+
+/** One bot chat message produced by a run. */
+export interface Bubble {
+  message: MessageRow | null;
+  parts: MessagePart[];
+  textKeys: Map<string, number>;
+  thinkingKeys: Map<string, number>;
+  /** Text parts withheld while they may still become a marker ([[silent]], [[reply:#ref]]). */
+  held: Set<number>;
+  replyToId: string | null;
+  sealed: boolean;
+  /** Visible text after closing ("" if deleted/empty). */
+  visible: string;
+  persistTimer: ReturnType<typeof setTimeout> | null;
+}
+
+const newBubble = (): Bubble => ({
+  message: null,
+  parts: [],
+  textKeys: new Map(),
+  thinkingKeys: new Map(),
+  held: new Set(),
+  replyToId: null,
+  sealed: false,
+  visible: "",
+  persistTimer: null,
+});
+
+const REPLY_PREFIX = "[[reply:";
+const REPLY_RE = /^\s*\[\[reply:\s*#?([A-Za-z0-9_]{3,40})\s*\]\]\s*/;
 
 interface MainSession {
   key: string;
@@ -78,6 +111,11 @@ const TOOL_OUTPUT_MAX = 4000;
 
 export function stripSilent(text: string): string {
   return text.split(SILENT).join("").trim();
+}
+
+/** Remove control markers ([[silent]], [[split]]) from bot text. */
+export function stripMarkers(text: string): string {
+  return stripSilent(text.split(SPLIT).join(""));
 }
 
 /** Turns messages into harness turns, streams BotEvents into chat messages, runs tasks and one-shots. */
@@ -122,15 +160,17 @@ export class Orchestrator {
     if (members.length === 0) return [];
     const settings = await this.core.settings.instance();
     const recent = await this.core.db
-      .select({ authorKind: messages.authorKind, createdAt: messages.createdAt })
+      .select({ authorKind: messages.authorKind, authorId: messages.authorId, createdAt: messages.createdAt })
       .from(messages)
       .where(and(eq(messages.conversationId, conv.id), isNull(messages.taskId), ne(messages.authorKind, "system")))
       .orderBy(desc(messages.id))
       .limit(60);
+    // A turn may post several bubbles: adjacent messages of the same bot count as one.
+    const turns = recent.filter((m, i) => !(m.authorKind === "bot" && recent[i - 1]?.authorKind === "bot" && recent[i - 1]?.authorId === m.authorId));
     const since = Date.now() - 60_000;
-    const botMessagesLastMinute = recent.filter((m) => m.authorKind === "bot" && m.createdAt.getTime() >= since).length;
+    const botMessagesLastMinute = turns.filter((m) => m.authorKind === "bot" && m.createdAt.getTime() >= since).length;
     let consecutive = 0;
-    for (const m of recent) {
+    for (const m of turns) {
       if (m.authorKind === "user") break;
       consecutive++;
     }
@@ -356,7 +396,7 @@ export class Orchestrator {
     const promptLines: string[] = [];
     if (named.length === 1 && named[0]!.row.authorKind === "user" && conv.kind === "direct" && sys.length === 0) {
       const m = named[0]!;
-      promptLines.push(`(Nachricht ${m.row.id} von ${m.authorName}${m.row.replyToId ? `, Antwort auf ${m.row.replyToId}` : ""})`);
+      promptLines.push(`(Nachricht ${shortRef(m.row.id)} von ${m.authorName}${m.row.replyToId ? `, Antwort auf ${shortRef(m.row.replyToId)}` : ""})`);
       promptLines.push(textOf(m.row.parts as MessagePart[]) || "(ohne Text)");
       for (const p of m.row.parts as MessagePart[]) if (p.type === "attachment") promptLines.push(`[Anhang: ${p.name}]`);
     } else if (named.length) {
@@ -364,6 +404,11 @@ export class Orchestrator {
       for (const m of named) promptLines.push(formatMessageLine(m));
     }
     for (const t of sys) promptLines.push(`[System] ${t}`);
+
+    // Quote the waking message when it is ambiguous what the answer refers to.
+    const fromOthers = fresh.filter((m) => (m.authorKind === "user" || m.authorKind === "bot") && !(m.authorKind === "bot" && m.authorId === bot.id));
+    const trigger = fromOthers[fromOthers.length - 1];
+    const replyTrigger = trigger ? { id: trigger.id, force: conv.kind === "group" || fromOthers.length > 1 } : null;
 
     // Attachments → box inbox.
     const images: string[] = [];
@@ -422,6 +467,7 @@ export class Orchestrator {
       contextPack,
       conversation: conv,
       syncedUpTo: fresh.length ? fresh[fresh.length - 1]!.id : cursor,
+      replyTrigger,
     });
     if (!run) return;
     s.runId = run.runId;
@@ -463,6 +509,7 @@ export class Orchestrator {
     budgetSeconds?: number;
     /** Prompt cursor; set before turn.start so a fast turn.end persists it. */
     syncedUpTo?: string | null;
+    replyTrigger?: { id: string; force: boolean } | null;
   }): Promise<Run | null> {
     const { bot, harness } = opts;
     const userId = bot.userId;
@@ -502,6 +549,7 @@ export class Orchestrator {
       sessionKey: opts.sessionKey,
     });
     run.syncedUpTo = opts.syncedUpTo ?? null;
+    run.replyTrigger = opts.replyTrigger ?? null;
     const params: TurnStartParams = {
       runId: run.runId,
       botId: bot.id,
@@ -535,16 +583,17 @@ export class Orchestrator {
   }
 
   private register(r: Pick<Run, "kind" | "userId" | "botId" | "boxId" | "harness" | "model" | "conversationId" | "taskId" | "sessionKey">): Run {
+    const bubble = newBubble();
     const run: Run = {
       ...r,
       runId: newId("run"),
       syncedUpTo: null,
-      message: null,
-      parts: [],
-      textKeys: new Map(),
-      thinkingKeys: new Map(),
+      bubble,
+      bubbles: [bubble],
       toolCalls: new Map(),
-      held: new Set(),
+      splitCarry: new Map(),
+      rawText: new Map(),
+      replyTrigger: null,
       finalText: null,
       error: null,
       interrupted: false,
@@ -552,7 +601,6 @@ export class Orchestrator {
       lastEventAt: Date.now(),
       chain: Promise.resolve(),
       done: deferred<RunResult>(),
-      persistTimer: null,
       watchdog: null,
     };
     if (r.kind === "main") {
@@ -611,56 +659,321 @@ export class Orchestrator {
     }
   }
 
-  private ensureMessage = async (run: Run): Promise<MessageRow | null> => {
+  // ---------------------------------------------------------------- bubbles
+
+  /** Create the chat message for a bubble on first content (status streaming). */
+  private async ensureMessage(run: Run, b: Bubble = run.bubble): Promise<MessageRow | null> {
     if (run.kind === "oneshot" || !run.conversationId) return null;
-    if (run.message) return run.message;
-    run.message = await this.core.chat.createMessage({
+    if (b.message) return b.message;
+    if (run.kind === "main" && b === run.bubbles[0] && !b.replyToId && run.replyTrigger) {
+      b.replyToId = (await this.shouldQuote(run.conversationId, run.replyTrigger)) ? run.replyTrigger.id : null;
+    }
+    b.message = await this.core.chat.createMessage({
       conversationId: run.conversationId,
       userId: run.userId,
       taskId: run.taskId,
       author: { kind: "bot", id: run.botId },
+      replyToId: b.replyToId,
       parts: [],
       status: "streaming",
       silentPreview: true,
     });
-    return run.message;
-  };
+    return b.message;
+  }
 
-  private schedulePersist(run: Run) {
-    if (run.persistTimer || !run.message) return;
-    run.persistTimer = setTimeout(() => {
-      run.persistTimer = null;
-      if (!run.message || run.ended) return;
+  /** Quote when forced (group / several new messages) or the trigger is no longer the latest message. */
+  private async shouldQuote(conversationId: string, trigger: { id: string; force: boolean }): Promise<boolean> {
+    if (trigger.force) return true;
+    const [latest] = await this.core.db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.conversationId, conversationId), isNull(messages.taskId), ne(messages.authorKind, "system")))
+      .orderBy(desc(messages.id))
+      .limit(1);
+    return Boolean(latest && latest.id !== trigger.id);
+  }
+
+  private schedulePersist(b: Bubble) {
+    if (b.persistTimer || !b.message || b.sealed) return;
+    b.persistTimer = setTimeout(() => {
+      b.persistTimer = null;
+      if (!b.message || b.sealed) return;
       void this.core.db
         .update(messages)
-        .set({ parts: this.visibleParts(run) })
-        .where(eq(messages.id, run.message.id))
+        .set({ parts: this.visibleParts(b) })
+        .where(eq(messages.id, b.message.id))
         .catch(() => {});
     }, 1500);
-    run.persistTimer.unref?.();
+    b.persistTimer.unref?.();
   }
 
-  /** Parts with withheld [[silent]] prefixes blanked. */
-  private visibleParts(run: Run): MessagePart[] {
-    return run.parts.map((p, i) => (run.held.has(i) && p.type === "text" ? { ...p, text: "" } : p));
+  /** Parts with withheld marker prefixes blanked. */
+  private visibleParts(b: Bubble): MessagePart[] {
+    return b.parts.map((p, i) => (b.held.has(i) && p.type === "text" ? { ...p, text: "" } : p));
   }
 
-  private publishUpdated(run: Run) {
-    if (!run.message) return;
+  /** Final parts of a bubble: markers stripped, empty text parts dropped. */
+  private finalParts(b: Bubble): MessagePart[] {
+    return b.parts
+      .map((p) => (p.type === "text" ? { ...p, text: stripMarkers(p.text) } : p))
+      .filter((p) => p.type !== "text" || p.text.length > 0);
+  }
+
+  private publishUpdated(run: Run, b: Bubble = run.bubble) {
+    if (!b.message) return;
     this.core.hub.publish(run.userId, {
       type: "message.updated",
       message: {
-        id: run.message.id,
-        conversationId: run.message.conversationId,
-        taskId: run.message.taskId,
+        id: b.message.id,
+        conversationId: b.message.conversationId,
+        taskId: b.message.taskId,
         author: { kind: "bot", id: run.botId },
-        replyToId: null,
-        parts: this.visibleParts(run),
+        replyToId: b.replyToId,
+        parts: b.sealed ? this.finalParts(b) : this.visibleParts(b),
         reactions: [],
-        status: run.ended ? "done" : "streaming",
-        createdAt: run.message.createdAt.toISOString(),
+        status: b.sealed ? "done" : "streaming",
+        createdAt: b.message.createdAt.toISOString(),
       },
     });
+  }
+
+  private bubbleHasText(b: Bubble): boolean {
+    return b.parts.some((p, i) => p.type === "text" && !b.held.has(i) && stripMarkers(p.text).length > 0);
+  }
+
+  /**
+   * Close a bubble: persist final parts (status) or delete it when it has neither visible text nor steps.
+   * Returns the stored row (null if deleted / never created).
+   */
+  private async closeBubble(run: Run, b: Bubble, status: "done" | "error"): Promise<MessageRow | null> {
+    if (b.persistTimer) clearTimeout(b.persistTimer);
+    b.persistTimer = null;
+    for (const i of [...b.held]) await this.releaseHeld(run, b, i, false);
+    b.sealed = true;
+    const parts = this.finalParts(b);
+    const visible = textOf(parts).trim();
+    const hasSteps = parts.some((p) => p.type !== "text");
+    if (!visible && !hasSteps) {
+      if (b.message) await this.core.chat.deleteMessage(b.message, run.userId);
+      b.message = null;
+      return null;
+    }
+    b.visible = visible;
+    let row: MessageRow;
+    if (b.message) {
+      row = await this.core.chat.updateMessage(b.message, { parts, status }, run.userId);
+    } else {
+      row = await this.core.chat.createMessage({
+        conversationId: run.conversationId!,
+        userId: run.userId,
+        taskId: run.taskId,
+        author: { kind: "bot", id: run.botId },
+        replyToId: b.replyToId,
+        parts,
+        status,
+        silentPreview: true,
+      });
+    }
+    b.message = row;
+    if (run.kind === "main" && run.conversationId) await this.core.chat.touchConversation(run.conversationId, parts);
+    return row;
+  }
+
+  /** Finish the current bubble (main runs) and continue in a new one. */
+  private async seal(run: Run) {
+    const b = run.bubble;
+    await this.closeBubble(run, b, "done");
+    run.bubble = newBubble();
+    run.bubbles.push(run.bubble);
+  }
+
+  /** Persist a change to an already closed bubble (e.g. a parallel tool ended after the split). */
+  private async refreshClosed(run: Run, b: Bubble) {
+    if (!b.message) return;
+    b.message = await this.core.chat.updateMessage(b.message, { parts: this.finalParts(b) }, run.userId);
+  }
+
+  // ---------------------------------------------------------------- text streaming
+
+  /** Text delta through the [[split]] handling (marker may be cut across deltas). */
+  private async onText(run: Run, key: string, delta: string) {
+    run.rawText.set(key, (run.rawText.get(key) ?? "") + delta);
+    let buf = (run.splitCarry.get(key) ?? "") + delta;
+    run.splitCarry.delete(key);
+    for (;;) {
+      const i = buf.indexOf(SPLIT);
+      if (i < 0) break;
+      await this.appendVisible(run, key, buf.slice(0, i), true);
+      if (run.kind === "main") await this.seal(run);
+      else await this.appendVisible(run, key, "\n\n", true);
+      buf = buf.slice(i + SPLIT.length);
+    }
+    for (let k = Math.min(buf.length, SPLIT.length - 1); k > 0; k--) {
+      if (SPLIT.startsWith(buf.slice(-k))) {
+        run.splitCarry.set(key, buf.slice(-k));
+        buf = buf.slice(0, -k);
+        break;
+      }
+    }
+    if (buf) await this.appendVisible(run, key, buf, true);
+  }
+
+  /** Flush withheld partial split markers (they were plain text after all). */
+  private async flushCarry(run: Run, key?: string) {
+    for (const [k, rest] of [...run.splitCarry]) {
+      if (key !== undefined && k !== key) continue;
+      run.splitCarry.delete(k);
+      await this.appendVisible(run, k, rest, true);
+    }
+  }
+
+  /** Append to the current bubble and publish what may be shown now. */
+  private async appendVisible(run: Run, key: string, text: string, isText: boolean) {
+    if (!text) return;
+    const b = run.bubble;
+    if (run.kind === "oneshot") {
+      this.appendText(b, key, text, isText);
+      return;
+    }
+    const msg = await this.ensureMessage(run, b);
+    if (!msg) return;
+    const { index, publish } = this.appendText(b, key, text, isText);
+    let out = publish;
+    if (out === null && isText && b.held.has(index) && !this.markerPending(this.partText(b, index), run.kind === "main" && this.isFirstText(b, index))) {
+      out = await this.releaseHeld(run, b, index, true);
+    }
+    if (out !== null && out.length > 0) {
+      this.core.hub.publish(run.userId, {
+        type: "message.delta",
+        conversationId: msg.conversationId,
+        messageId: msg.id,
+        partIndex: index,
+        partType: isText ? "text" : "thinking",
+        text: out,
+      });
+    }
+    this.schedulePersist(b);
+  }
+
+  private partText(b: Bubble, i: number): string {
+    const p = b.parts[i];
+    return p && (p.type === "text" || p.type === "thinking") ? p.text : "";
+  }
+
+  private isFirstText(b: Bubble, index: number): boolean {
+    return b.parts.findIndex((p) => p.type === "text") === index;
+  }
+
+  /** True while the text could still turn out to be a marker: exactly [[silent]] or a leading [[reply:#ref]]. */
+  private markerPending(text: string, allowReply: boolean): boolean {
+    const t = text.trimStart();
+    if (t.length === 0) return true;
+    if (t.trimEnd().length <= SILENT.length && SILENT.startsWith(t.trimEnd())) return true;
+    if (allowReply) {
+      if (t.length < REPLY_PREFIX.length && REPLY_PREFIX.startsWith(t)) return true;
+      if (t.startsWith(REPLY_PREFIX) && !t.includes("]]") && t.length < 64) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Stop withholding a text part: apply a leading [[reply:#ref]] (sets the bubble's replyToId) and
+   * return the text to publish now.
+   */
+  private async releaseHeld(run: Run, b: Bubble, index: number, publishReply: boolean): Promise<string> {
+    b.held.delete(index);
+    const part = b.parts[index];
+    if (part?.type !== "text") return "";
+    const m = REPLY_RE.exec(part.text);
+    if (m && run.kind === "main" && run.conversationId && this.isFirstText(b, index)) {
+      part.text = part.text.slice(m[0].length);
+      const target = await this.core.chat.resolveMessageRef(run.conversationId, m[1]!);
+      if (target && target.id !== b.replyToId) {
+        b.replyToId = target.id;
+        if (b.message) {
+          await this.core.db.update(messages).set({ replyToId: target.id }).where(eq(messages.id, b.message.id));
+          b.message = { ...b.message, replyToId: target.id };
+          if (publishReply) this.publishUpdated(run, b);
+        }
+      }
+    }
+    return part.text;
+  }
+
+  /** Append streamed text to a bubble; returns what may be published now (withholds possible markers). */
+  private appendText(b: Bubble, key: string, text: string, isText: boolean): { index: number; publish: string | null } {
+    const map = isText ? b.textKeys : b.thinkingKeys;
+    let index = map.get(key);
+    if (index === undefined) {
+      text = text.replace(/^\s+/, "");
+      if (!text) return { index: -1, publish: null };
+      b.parts.push(isText ? { type: "text", text: "" } : { type: "thinking", text: "" });
+      index = b.parts.length - 1;
+      map.set(key, index);
+      if (isText) b.held.add(index);
+    }
+    const part = b.parts[index]!;
+    if (part.type !== "text" && part.type !== "thinking") return { index, publish: null };
+    part.text += text;
+    if (!isText) return { index, publish: text };
+    // Withheld parts are released by the caller once they cannot become a marker anymore.
+    if (b.held.has(index)) return { index, publish: null };
+    return { index, publish: text };
+  }
+
+  /** Text of all bubbles of a run (markers stripped). */
+  private runText(run: Run): string {
+    return run.bubbles
+      .flatMap((b) => b.parts)
+      .filter((p): p is Extract<MessagePart, { type: "text" }> => p.type === "text")
+      .map((p) => stripMarkers(p.text))
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  /** Before a new step (tool, thinking) in a main run: a bubble with finished text is closed first. */
+  private async beforeStep(run: Run) {
+    await this.flushCarry(run);
+    if (run.kind === "main" && this.bubbleHasText(run.bubble)) await this.seal(run);
+  }
+
+  // ---------------------------------------------------------------- live notices (undo)
+
+  /** Append a notice to the running main-session answer of this bot/session. Returns the message id or null. */
+  async attachNotice(botId: string, sessionKey: string, part: MessagePart): Promise<string | null> {
+    const run = [...this.runs.values()].find((r) => r.kind === "main" && r.botId === botId && r.sessionKey === sessionKey && !r.ended);
+    if (!run) return null;
+    const d = deferred<string | null>();
+    this.enqueue(run, async () => {
+      if (run.ended) return d.resolve(null);
+      await this.flushCarry(run);
+      const b = run.bubble;
+      const msg = await this.ensureMessage(run, b);
+      if (!msg) return d.resolve(null);
+      b.parts.push(part);
+      this.publishUpdated(run, b);
+      this.schedulePersist(b);
+      d.resolve(msg.id);
+    });
+    void run.done.promise.then(() => d.resolve(null));
+    return d.promise;
+  }
+
+  /** Change parts of a message that a running turn still holds in memory. False if no run holds it. */
+  async patchLiveMessage(messageId: string, fn: (p: MessagePart) => MessagePart): Promise<boolean> {
+    for (const run of this.runs.values()) {
+      for (const b of run.bubbles) {
+        if (b.message?.id !== messageId) continue;
+        b.parts = b.parts.map(fn);
+        if (b.sealed) await this.refreshClosed(run, b);
+        else {
+          this.publishUpdated(run, b);
+          this.schedulePersist(b);
+        }
+        return true;
+      }
+    }
+    return false;
   }
 
   private setActivity(run: Run, activity: "thinking" | "working" | "idle") {
@@ -672,53 +985,43 @@ export class Orchestrator {
     if (run.ended) return;
     switch (ev.type) {
       case "text.delta":
+        await this.onText(run, ev.messageKey, ev.text);
+        return;
       case "thinking.delta": {
-        const isText = ev.type === "text.delta";
-        if (run.kind === "oneshot") {
-          if (isText) this.appendText(run, ev.messageKey, ev.text, true);
-          return;
-        }
-        const msg = await this.ensureMessage(run);
-        if (!msg) return;
-        const { index, publish } = this.appendText(run, ev.messageKey, ev.text, isText);
-        if (publish !== null && publish.length > 0) {
-          this.core.hub.publish(run.userId, {
-            type: "message.delta",
-            conversationId: msg.conversationId,
-            messageId: msg.id,
-            partIndex: index,
-            partType: isText ? "text" : "thinking",
-            text: publish,
-          });
-        }
-        this.schedulePersist(run);
+        if (run.kind === "oneshot") return;
+        if (!run.bubble.thinkingKeys.has(ev.messageKey)) await this.beforeStep(run);
+        await this.appendVisible(run, ev.messageKey, ev.text, false);
         return;
       }
       case "text.done": {
-        const idx = run.textKeys.get(ev.messageKey);
-        if (idx === undefined) {
-          if (ev.text) {
-            this.appendText(run, ev.messageKey, ev.text, true);
-            if (run.kind !== "oneshot") {
-              await this.ensureMessage(run);
-              this.publishUpdated(run);
-            }
-          }
-          return;
+        const raw = run.rawText.get(ev.messageKey) ?? "";
+        if (ev.text && ev.text.startsWith(raw) && ev.text.length > raw.length) await this.onText(run, ev.messageKey, ev.text.slice(raw.length));
+        await this.flushCarry(run, ev.messageKey);
+        const b = run.bubble;
+        const idx = b.textKeys.get(ev.messageKey);
+        if (idx !== undefined && b.held.has(idx) && !this.markerPending(this.partText(b, idx), false)) {
+          await this.releaseHeld(run, b, idx, false);
+          this.publishUpdated(run, b);
         }
-        const part = run.parts[idx];
-        if (part?.type === "text") part.text = ev.text;
-        if (run.held.has(idx) && !this.maySilent(ev.text)) run.held.delete(idx);
-        if (run.kind !== "oneshot") this.publishUpdated(run);
         return;
       }
       case "tool.start": {
         if (run.kind === "oneshot") return;
-        await this.ensureMessage(run);
-        run.parts.push({ type: "tool", callId: ev.callId, tool: ev.tool, title: ev.title || ev.tool, input: ev.input, status: "running" });
-        run.toolCalls.set(ev.callId, run.parts.length - 1);
-        this.publishUpdated(run);
-        this.schedulePersist(run);
+        await this.beforeStep(run);
+        const b = run.bubble;
+        await this.ensureMessage(run, b);
+        b.parts.push({
+          type: "tool",
+          callId: ev.callId,
+          tool: ev.tool,
+          title: ev.title || ev.tool,
+          input: ev.input,
+          status: "running",
+          startedAt: new Date().toISOString(),
+        });
+        run.toolCalls.set(ev.callId, { bubble: b, index: b.parts.length - 1 });
+        this.publishUpdated(run, b);
+        this.schedulePersist(b);
         if (run.kind === "main" && run.botId) {
           await this.core.bots.setStatus({ id: run.botId, userId: run.userId }, "working");
           this.setActivity(run, "working");
@@ -727,21 +1030,25 @@ export class Orchestrator {
         return;
       }
       case "tool.update": {
-        const idx = run.toolCalls.get(ev.callId);
-        const part = idx !== undefined ? run.parts[idx] : undefined;
-        if (part?.type !== "tool") return;
+        const ref = run.toolCalls.get(ev.callId);
+        const part = ref ? ref.bubble.parts[ref.index] : undefined;
+        if (!ref || part?.type !== "tool") return;
         part.output = truncate(`${part.output ?? ""}${ev.output}`, TOOL_OUTPUT_MAX);
-        this.schedulePersist(run);
+        this.schedulePersist(ref.bubble);
         return;
       }
       case "tool.end": {
-        const idx = run.toolCalls.get(ev.callId);
-        const part = idx !== undefined ? run.parts[idx] : undefined;
-        if (part?.type !== "tool") return;
+        const ref = run.toolCalls.get(ev.callId);
+        const part = ref ? ref.bubble.parts[ref.index] : undefined;
+        if (!ref || part?.type !== "tool") return;
         part.status = ev.status;
+        part.endedAt = new Date().toISOString();
         if (ev.output !== undefined) part.output = truncate(ev.output, TOOL_OUTPUT_MAX);
-        this.publishUpdated(run);
-        this.schedulePersist(run);
+        if (ref.bubble.sealed) await this.refreshClosed(run, ref.bubble);
+        else {
+          this.publishUpdated(run, ref.bubble);
+          this.schedulePersist(ref.bubble);
+        }
         return;
       }
       case "plan":
@@ -779,42 +1086,12 @@ export class Orchestrator {
         return;
       }
       case "turn.end": {
-        if (ev.finalText && ![...run.textKeys.keys()].length) {
-          this.appendText(run, "final", ev.finalText, true);
-        }
+        if (ev.finalText && run.rawText.size === 0) await this.onText(run, "final", ev.finalText);
         run.finalText = ev.finalText ?? null;
         await this.finish(run, ev.reason);
         return;
       }
     }
-  }
-
-  /** True while the text could still turn out to be exactly [[silent]]. */
-  private maySilent(text: string): boolean {
-    const t = text.trim();
-    return t.length === 0 || (t.length <= SILENT.length && SILENT.startsWith(t));
-  }
-
-  /** Append streamed text; returns what may be published now (withholds a possible [[silent]]). */
-  private appendText(run: Run, key: string, text: string, isText: boolean): { index: number; publish: string | null } {
-    const map = isText ? run.textKeys : run.thinkingKeys;
-    let index = map.get(key);
-    if (index === undefined) {
-      run.parts.push(isText ? { type: "text", text: "" } : { type: "thinking", text: "" });
-      index = run.parts.length - 1;
-      map.set(key, index);
-      if (isText) run.held.add(index);
-    }
-    const part = run.parts[index]!;
-    if (part.type !== "text" && part.type !== "thinking") return { index, publish: null };
-    part.text += text;
-    if (!isText) return { index, publish: text };
-    if (run.held.has(index)) {
-      if (this.maySilent(part.text)) return { index, publish: null };
-      run.held.delete(index);
-      return { index, publish: part.text };
-    }
-    return { index, publish: text };
   }
 
   private async handleHarnessApproval(run: Run, ev: Extract<BotEvent, { type: "approval.request" }>) {
@@ -879,24 +1156,31 @@ export class Orchestrator {
   private async finish(run: Run, reason: RunResult["reason"]) {
     if (run.ended) return;
     run.ended = true;
-    if (run.persistTimer) clearTimeout(run.persistTimer);
     if (run.watchdog) clearInterval(run.watchdog);
     this.runs.delete(run.runId);
     await this.core.approvals.cancelForRun(run.runId).catch(() => {});
     if (run.interrupted && reason !== "error") reason = "interrupted";
-    const allText = run.parts
-      .filter((p): p is Extract<MessagePart, { type: "text" }> => p.type === "text")
-      .map((p) => p.text)
-      .join("\n");
-    const visible = stripSilent(allText);
     let messageId: string | null = null;
+    let visible = "";
     try {
+      await this.flushCarry(run);
+      // Steps still running when the turn ends are closed.
+      const now = new Date().toISOString();
+      for (const b of run.bubbles) {
+        for (const p of b.parts) {
+          if (p.type === "tool" && p.status === "running") {
+            p.status = reason === "completed" ? "done" : "error";
+            p.endedAt = now;
+          }
+        }
+      }
       if (run.kind === "oneshot") {
-        // nothing persisted
+        visible = this.runText(run);
       } else if (run.kind === "main") {
-        messageId = await this.finishMainMessage(run, reason, visible);
+        ({ messageId, visible } = await this.finishMainMessage(run, reason));
       } else {
-        messageId = await this.finishTaskMessage(run, reason);
+        messageId = await this.finishTaskMessage(run);
+        visible = this.runText(run);
       }
       if (run.kind !== "oneshot" && run.botId) {
         await this.saveHarnessSession(run, run.kind === "main" ? { lastSyncedMessageId: run.syncedUpTo } : {});
@@ -909,68 +1193,42 @@ export class Orchestrator {
     } catch (e) {
       log.error(`finishing run ${run.runId} failed`, e);
     }
-    run.done.resolve({ reason, text: run.kind === "main" ? visible : allText.trim() || run.finalText || "", messageId, error: run.error });
+    run.done.resolve({ reason, text: run.kind === "main" ? visible : visible || run.finalText || "", messageId, error: run.error });
   }
 
-  private async finishMainMessage(run: Run, reason: RunResult["reason"], visible: string): Promise<string | null> {
+  private async finishMainMessage(run: Run, reason: RunResult["reason"]): Promise<{ messageId: string | null; visible: string }> {
     const conv = run.conversationId ? await this.core.chat.conversationById(run.conversationId) : undefined;
-    if (!conv) return null;
-    const parts = run.parts
-      .filter((p) => p.type !== "text" || stripSilent(p.text).length > 0)
-      .map((p) => (p.type === "text" ? { ...p, text: stripSilent(p.text) } : p));
-    if (run.error && reason !== "interrupted") {
-      parts.push({ type: "text", text: `⚠️ ${run.error}` });
-    }
-    const hasContent = visible.length > 0 || (run.error && reason !== "interrupted");
-    if (!hasContent) {
-      if (run.message) await this.core.chat.deleteMessage(run.message, run.userId);
-      return null;
-    }
-    let row = run.message;
-    const status = run.error && !visible ? "error" : "done";
-    if (row) {
-      row = await this.core.chat.updateMessage(row, { parts, status }, run.userId);
-    } else {
-      row = await this.core.chat.createMessage({
-        conversationId: conv.id,
-        userId: run.userId,
-        author: { kind: "bot", id: run.botId },
-        parts,
-        status,
-        silentPreview: true,
-      });
-    }
-    await this.core.chat.touchConversation(conv.id, parts);
-    if (!this.core.hub.isFocused(run.userId, conv.id) && visible) {
+    if (!conv) return { messageId: null, visible: "" };
+    const last = run.bubble;
+    const hadText = this.runText(run).length > 0;
+    if (run.error && reason !== "interrupted") last.parts.push({ type: "text", text: `⚠️ ${run.error}` });
+    await this.closeBubble(run, last, run.error && !hadText ? "error" : "done");
+    const shown = run.bubbles.filter((b) => b.message && b.visible);
+    const visible = shown.map((b) => b.visible).join("\n").trim();
+    const lastRow = [...run.bubbles].reverse().find((b) => b.message)?.message ?? null;
+    if (!lastRow) return { messageId: null, visible };
+    const lastShown = shown[shown.length - 1];
+    if (lastShown && !this.core.hub.isFocused(run.userId, conv.id)) {
       const bot = run.botId ? await this.core.bots.byId(run.botId) : undefined;
       const muted = Boolean((conv.settings as { muted?: boolean } | null)?.muted);
-      if (!muted) void this.core.push.botMessage(run.userId, bot?.name ?? "Bot", visible, conv.id).catch(() => {});
+      if (!muted) void this.core.push.botMessage(run.userId, bot?.name ?? "Bot", lastShown.visible, conv.id).catch(() => {});
     }
-    // Bot → bot in groups (with loop protection).
-    if (visible && conv.kind === "group") void this.onNewMessage(conv, row).catch((e) => log.warn("wake after bot message failed", e));
+    // Bot → bot in groups (loop protection counts the whole turn as one message).
+    if (visible && conv.kind === "group") {
+      const firstReply = run.bubbles.find((b) => b.message && b.replyToId)?.replyToId ?? null;
+      const turnMsg: MessageRow = { ...lastRow, replyToId: lastRow.replyToId ?? firstReply, parts: [{ type: "text", text: visible }] };
+      void this.onNewMessage(conv, turnMsg).catch((e) => log.warn("wake after bot message failed", e));
+    }
     void this.core.summaries.maybeUpdate(conv.id).catch(() => {});
-    return row.id;
+    return { messageId: lastRow.id, visible };
   }
 
-  private async finishTaskMessage(run: Run, reason: RunResult["reason"]): Promise<string | null> {
-    if (run.error) run.parts.push({ type: "text", text: `⚠️ ${run.error}` });
-    if (!run.message && run.parts.length === 0) return null;
-    const status = run.error ? "error" : "done";
-    if (run.message) {
-      await this.core.chat.updateMessage(run.message, { parts: run.parts, status }, run.userId);
-      return run.message.id;
-    }
-    if (!run.conversationId) return null;
-    const row = await this.core.chat.createMessage({
-      conversationId: run.conversationId,
-      userId: run.userId,
-      taskId: run.taskId,
-      author: { kind: "bot", id: run.botId },
-      parts: run.parts,
-      status,
-    });
-    void reason;
-    return row.id;
+  private async finishTaskMessage(run: Run): Promise<string | null> {
+    const b = run.bubble;
+    if (run.error) b.parts.push({ type: "text", text: `⚠️ ${run.error}` });
+    if (!b.message && b.parts.length === 0) return null;
+    const row = await this.closeBubble(run, b, run.error ? "error" : "done");
+    return row?.id ?? null;
   }
 
   private async postSystem(conv: ConversationRow, text: string) {
@@ -1109,7 +1367,7 @@ export class Orchestrator {
   shutdown() {
     for (const r of this.runs.values()) {
       if (r.watchdog) clearInterval(r.watchdog);
-      if (r.persistTimer) clearTimeout(r.persistTimer);
+      for (const b of r.bubbles) if (b.persistTimer) clearTimeout(b.persistTimer);
     }
   }
 }

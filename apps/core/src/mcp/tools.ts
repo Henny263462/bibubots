@@ -4,7 +4,7 @@ import type { Core } from "../core.js";
 import { bots, skills } from "../db/schema.js";
 import { ScreenService } from "../services/screens.js";
 import { textOf, toBot, type BotRow, type TaskRow } from "../services/serialize.js";
-import { berlinTime, HttpError, truncate } from "../util.js";
+import { berlinTime, HttpError, shortRef, truncate } from "../util.js";
 import type { LeaseState } from "../services/lease.js";
 
 export interface Binding {
@@ -41,6 +41,8 @@ async function notice(ctx: ToolCtx, kind: string, text: string, undo?: Parameter
     botId: ctx.bot.id,
     kind,
     text,
+    // Attaches to the running answer of this session (if any) instead of a separate message.
+    sessionKey: ctx.b.taskId ? null : ctx.b.sessionKey,
     ...(undo ? { undo } : {}),
   });
 }
@@ -94,7 +96,12 @@ function describeHolder(st: LeaseState): string {
 export const HANDLERS: Record<string, Handler> = {
   // ---------------- chat
   async chat_react(ctx, i: { messageId: string; emoji: string }) {
-    const msg = await ctx.core.chat.messageRow(i.messageId);
+    const here = await mainConversation(ctx);
+    const msg = i.messageId.startsWith("msg_")
+      ? await ctx.core.chat.messageRow(i.messageId)
+      : here
+        ? await ctx.core.chat.resolveMessageRef(here, i.messageId)
+        : null;
     const conv = msg ? await ctx.core.chat.conversationById(msg.conversationId) : undefined;
     if (!msg || !conv || conv.userId !== ctx.b.userId || !(await ctx.core.chat.isBotMember(conv.id, ctx.bot.id))) {
       return fail("Nachricht nicht gefunden.");
@@ -116,16 +123,22 @@ export const HANDLERS: Record<string, Handler> = {
       if (!conv || conv.userId !== ctx.b.userId || conv.deletedAt) return fail("Chat nicht gefunden.");
       if (!(await ctx.core.chat.isBotMember(conv.id, ctx.bot.id))) return fail("Du bist in diesem Chat kein Mitglied.");
     }
+    let replyToId: string | null = null;
+    if (i.replyToId) {
+      const target = await ctx.core.chat.resolveMessageRef(conv.id, i.replyToId);
+      if (!target) return fail(`Nachricht ${i.replyToId} zum Zitieren nicht gefunden (nur Nachrichten aus diesem Chat).`);
+      replyToId = target.id;
+    }
     const msg = await ctx.core.chat.createMessage({
       conversationId: conv.id,
       userId: ctx.b.userId,
       author: { kind: "bot", id: ctx.bot.id },
-      replyToId: i.replyToId ?? null,
+      replyToId,
       parts: [{ type: "text", text: i.text }],
     });
     const woken = await ctx.core.orchestrator.onNewMessage(conv, msg);
     const note = i.to.kind === "bot" && woken.length === 0 ? " (Schutz vor Endlosschleifen: der Empfänger wird gerade nicht geweckt.)" : "";
-    return ok(`Gesendet (${msg.id}).${note}`);
+    return ok(`Gesendet (${shortRef(msg.id)}).${note}`);
   },
 
   async chat_history(ctx, i: { conversationId?: string; limit: number; before?: string }) {
@@ -138,7 +151,8 @@ export const HANDLERS: Record<string, Handler> = {
     const names = new Map((await ctx.core.bots.list(ctx.b.userId)).map((b) => [b.id, b.name]));
     const lines = filtered.map((r) => {
       const who = r.authorKind === "user" ? "Person" : r.authorKind === "bot" ? `${names.get(r.authorId ?? "") ?? "Bot"}` : "System";
-      return `[${berlinTime(r.createdAt)} · ${r.id}] ${who}: ${truncate(textOf(r.parts as MessagePart[]) || "(ohne Text)", 1500)}`;
+      const quote = r.replyToId ? ` (Antwort auf ${shortRef(r.replyToId)})` : "";
+      return `[${shortRef(r.id)} · ${berlinTime(r.createdAt)}] ${who}${quote}: ${truncate(textOf(r.parts as MessagePart[]) || "(ohne Text)", 1500)}`;
     });
     return ok(lines.join("\n") || "Keine Nachrichten.");
   },

@@ -56,29 +56,37 @@ describe("orchestrator", () => {
       { type: "turn.end", reason: "completed", finalText: "Hallo Papa!" },
     ]);
 
+    // text → tool → text: two bubbles, each with the steps that led to it
     const msgs = await waitFor(async () => {
       const r = await a.get(`/api/conversations/${conversation.id}/messages`);
-      const botMsg = r.body.messages.find((m: { author: { kind: string } }) => m.author.kind === "bot");
-      return botMsg?.status === "done" ? r.body.messages : null;
+      const bots = r.body.messages.filter((m: { author: { kind: string } }) => m.author.kind === "bot");
+      return bots.length === 2 && bots.every((m: { status: string }) => m.status === "done") ? bots : null;
     });
-    const botMsg = msgs.find((m: { author: { kind: string } }) => m.author.kind === "bot");
-    expect(botMsg.parts).toEqual([
+    const [first, botMsg] = msgs;
+    expect(first.parts).toEqual([
       { type: "thinking", text: "Überlege…" },
-      { type: "text", text: "Hallo Papa!" },
-      { type: "tool", callId: "c1", tool: "Read", title: "Liest Datei", input: { path: "a.md" }, output: "inhalt", status: "done" },
+      { type: "text", text: "Hallo" },
     ]);
+    expect(first.replyToId).toBeNull();
+    expect(botMsg.parts).toEqual([
+      { type: "tool", callId: "c1", tool: "Read", title: "Liest Datei", input: { path: "a.md" }, output: "inhalt", status: "done", startedAt: expect.any(String), endedAt: expect.any(String) },
+      { type: "text", text: "Papa!" },
+    ]);
+    expect(eventsOf("message.created").filter((e) => e.message.conversationId === conversation.id && e.message.author.kind === "bot")).toHaveLength(2);
 
     const created = eventsOf("message.created").find((e) => e.message.id === botMsg.id);
     expect(created?.message.status).toBe("streaming");
     const deltas = eventsOf("message.delta").filter((e) => e.messageId === botMsg.id);
-    expect(deltas.map((d) => d.text).join("")).toContain("Hallo");
-    expect(deltas.some((d) => d.partType === "thinking")).toBe(true);
+    expect(deltas.map((d) => d.text).join("")).toContain("Papa!");
+    expect(eventsOf("message.delta").some((d) => d.messageId === first.id && d.partType === "thinking")).toBe(true);
     expect(eventsOf("message.updated").some((e) => e.message.id === botMsg.id && e.message.parts.some((p) => p.type === "tool"))).toBe(true);
     // run end (status idle) is published right after the final message update
     await waitFor(() => eventsOf("bot.activity").some((e) => e.botId === bot.id && e.activity === "idle"), 5000, "idle");
     expect(eventsOf("bot.activity").map((e) => e.activity)).toEqual(expect.arrayContaining(["thinking", "working", "idle"]));
     const conv = eventsOf("conversation.updated").filter((e) => e.conversation.id === conversation.id).pop();
-    expect(conv?.conversation.lastMessagePreview).toBe("Hallo Papa!");
+    expect(conv?.conversation.lastMessagePreview).toBe("Papa!");
+    // one push per turn, for the last bubble (the test user has no focused client)
+    expect(env.core.push.sent.filter((p) => p.payload.category === "message" && p.payload.data.conversationId === conversation.id).map((p) => p.payload.body)).toEqual(["Papa!"]);
     const botNow = (await a.get(`/api/bots/${bot.id}`)).body;
     expect(botNow.status).toBe("idle");
 
@@ -99,7 +107,7 @@ describe("orchestrator", () => {
     await waitFor(() => eventsOf("message.deleted").length > 0, 5000, "message.deleted");
     expect(eventsOf("message.delta").some((d) => d.text.includes("[[s"))).toBe(false);
     const after = await a.get(`/api/conversations/${conversation.id}/messages`);
-    expect(after.body.messages.filter((m: { author: { kind: string } }) => m.author.kind === "bot")).toHaveLength(1);
+    expect(after.body.messages.filter((m: { author: { kind: string } }) => m.author.kind === "bot")).toHaveLength(2);
   });
 
   it("queues messages during a turn (FIFO, combined) and applies the stop button", async () => {

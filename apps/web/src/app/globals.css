@@ -21,6 +21,9 @@
   --shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.05);
   --titlebar-h: 0px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --bubble-bot: #f7f7f7;
+  --bubble-bot-border: transparent;
+  --bubble-code: #eeeeee;
   color-scheme: light;
 }
 
@@ -40,6 +43,9 @@
   --danger: #ff6369;
   --overlay: rgba(0, 0, 0, 0.55);
   --shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --bubble-bot: #1c1c1c;
+  --bubble-bot-border: rgba(255, 255, 255, 0.07);
+  --bubble-code: #141414;
   color-scheme: dark;
 }
 
@@ -281,6 +287,36 @@ textarea:focus-visible {
   vertical-align: middle;
 }
 
+/* ---------- Chat bubbles ---------- */
+.bubble-bot {
+  background: var(--bubble-bot);
+  box-shadow: inset 0 0 0 1px var(--bubble-bot-border);
+}
+.bubble .md :not(pre) > code {
+  background: var(--bubble-code);
+}
+.bubble .code-block {
+  background: var(--bubble-code);
+  border-color: transparent;
+}
+.bubble .code-block > div:first-child {
+  border-color: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.bubble .md th {
+  background: var(--bubble-code);
+}
+/* Room for the time in the bottom-right corner of the last bubble (WhatsApp style). */
+.meta-spacer > .md > p:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 40px;
+}
+.meta-spacer > .md:not(:has(> p:last-child))::after {
+  content: "";
+  display: block;
+  height: 14px;
+}
+
 /* Streaming caret */
 .streaming-caret > .md > :last-child::after,
 .streaming-caret > .caret-host::after {
@@ -426,6 +462,31 @@ textarea:focus-visible {
   }
 }
 
+/* Work status line: calm shimmer over muted text */
+.shimmer-text {
+  color: transparent;
+  background: linear-gradient(
+      90deg,
+      var(--muted) 0%,
+      var(--muted) 30%,
+      color-mix(in oklab, var(--fg) 85%, var(--muted)) 50%,
+      var(--muted) 70%,
+      var(--muted) 100%
+    )
+    0 0 / 200% 100% repeat-x;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: text-shimmer 2.4s linear infinite;
+}
+@keyframes text-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .av-blink,
   .av-look,
@@ -433,6 +494,19 @@ textarea:focus-visible {
   .av-pop,
   .av-float {
     animation: none !important;
+  }
+  .typing-dot {
+    animation: none !important;
+    opacity: 0.55;
+  }
+  .streaming-caret > .md > :last-child::after,
+  .streaming-caret > .caret-host::after {
+    animation: none !important;
+  }
+  .shimmer-text {
+    animation: none !important;
+    background: none !important;
+    color: var(--muted) !important;
   }
   *,
   *::before,

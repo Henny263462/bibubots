@@ -227,6 +227,12 @@ export default function SettingsPage() {
         </Row>
       </SettingsSection>
 
+      <SettingsSection title="Chat">
+        <Row title="Werkzeug-Schritte im Chat anzeigen" description="Sonst nur über Rechtsklick → Arbeitsverlauf">
+          <Switch checked={settings.showToolSteps === true} onCheckedChange={(v) => patch({ showToolSteps: v })} />
+        </Row>
+      </SettingsSection>
+
       <SettingsSection title="Benachrichtigungen">
         <PushRow />
         <Row title="Freigaben" description="Wenn ein Bot dich etwas fragen muss.">

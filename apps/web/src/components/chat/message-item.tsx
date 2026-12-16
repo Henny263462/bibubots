@@ -2,7 +2,7 @@
 
 import type { Message, MessagePart, Reaction } from "@bibubots/shared";
 import * as D from "@radix-ui/react-dialog";
-import { Brain, ChevronRight, Copy, CornerUpLeft, Download, FileText, MoreHorizontal, RotateCw, SmilePlus, Trash2, X } from "lucide-react";
+import { Brain, ChevronRight, Copy, CornerUpLeft, Download, FileText, ListTree, MoreHorizontal, RotateCw, SmilePlus, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { memo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -22,10 +22,11 @@ import {
   DropdownSeparator,
   DropdownTrigger,
 } from "@/components/ui/menu";
+import { BotAvatar } from "@/components/bots/bot-avatar";
 import { Tooltip } from "@/components/ui/tooltip";
 import { api } from "@/lib/api";
 import { QUICK_REACTIONS } from "@/lib/labels";
-import { cn, copyText, errorMessage, formatBytes, formatTime } from "@/lib/utils";
+import { cn, copyText, errorMessage, formatBytes, formatTime, plainPreview } from "@/lib/utils";
 import { partsText, useApp } from "@/store/app";
 import { ApprovalCardById } from "./approval-card";
 import { Markdown } from "./markdown";
@@ -33,6 +34,7 @@ import { NoticePart } from "./notice-part";
 import { TaskCard } from "./task-card";
 import { ToolStep } from "./tool-step";
 import { retrySend } from "./send";
+import { currentStepLabel, StatusLabel, stepParts, StepsLink } from "./worklog";
 
 // ---------- Attachments ----------
 
@@ -112,9 +114,12 @@ function Thinking({ text, streaming }: { text: string; streaming: boolean }) {
 
 const NO_NAMES: string[] = [];
 
+type ToolPart = Extract<MessagePart, { type: "tool" }>;
+type InlineStep = ToolPart | Extract<MessagePart, { type: "thinking" }>;
+
 type Block =
   | { kind: "part"; part: MessagePart; index: number }
-  | { kind: "tools"; parts: Extract<MessagePart, { type: "tool" }>[]; index: number };
+  | { kind: "tools"; parts: ToolPart[]; index: number };
 
 function toBlocks(parts: MessagePart[]): Block[] {
   const out: Block[] = [];
@@ -135,35 +140,212 @@ function highlightMentions(text: string, names: string[]): ReactNode {
   return text.split(re).map((chunk, i) => (i % 2 === 1 ? <span key={i} className="font-semibold">{chunk}</span> : chunk));
 }
 
-/** Renders the parts of a message (bot style or user style). */
-export function MessageBody({ message, variant }: { message: Message; variant: "bot" | "user" }) {
-  const botNames = useApp(useShallow((s) => (variant === "user" ? Object.values(s.bots).map((b) => b.name) : NO_NAMES)));
+/** Position of a message inside a stack of consecutive messages from the same author. */
+export type StackPos = { first: boolean; last: boolean };
+const SOLO: StackPos = { first: true, last: true };
+
+/** Grouped corner radii (iMessage/WhatsApp): the corner on the avatar side is tighter. */
+function bubbleRadius(side: "left" | "right", first: boolean) {
+  return side === "left" ? cn("rounded-[18px] rounded-bl-[6px]", !first && "rounded-tl-[6px]") : cn("rounded-[18px] rounded-br-[6px]", !first && "rounded-tr-[6px]");
+}
+
+/** What a bot message shows in the chat; the list uses it to lay out stacks. */
+export function botLayout(m: Message, showSteps: boolean) {
+  const streaming = m.status === "streaming";
+  const hasText = m.parts.some((p) => p.type === "text" && p.text.length > 0);
+  const other = m.parts.some(
+    (p) => p.type === "attachment" || p.type === "task" || p.type === "approval" || (showSteps && (p.type === "notice" || p.type === "tool" || p.type === "thinking")),
+  );
+  return { bubble: hasText || streaming, visible: hasText || streaming || other || m.status === "error", steps: stepParts(m.parts).length };
+}
+
+// ----- Quote -----
+
+function QuoteBlock({ replyToId, onJump, className }: { replyToId: string; onJump?: (id: string) => void; className?: string }) {
+  const target = useApp((s) => s.messages[replyToId]);
+  const author = useApp((s) =>
+    target ? (target.author.kind === "user" ? "Du" : target.author.kind === "bot" ? (s.bots[target.author.id ?? ""]?.name ?? "Bot") : "System") : null,
+  );
+  const text = target ? plainPreview(partsText(target.parts), 200) || (target.parts.some((p) => p.type === "attachment") ? "Anhang" : "…") : "Ältere Nachricht – antippen zum Anzeigen";
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onJump?.(replyToId);
+      }}
+      className={cn(
+        "flex w-full min-w-0 flex-col rounded-[10px] border-l-[3px] border-fg/30 bg-fg/[0.05] py-1 pr-2.5 pl-2 text-left text-[12.5px] leading-snug transition-colors duration-[120ms] hover:bg-fg/[0.08]",
+        className,
+      )}
+    >
+      <span className="truncate font-semibold">{author ?? "Nachricht"}</span>
+      <span className="line-clamp-2 break-words whitespace-normal text-muted">{text}</span>
+    </button>
+  );
+}
+
+// ----- Bot bubbles -----
+
+function TypingDots() {
+  return (
+    <span className="inline-flex items-center gap-1 py-1" aria-label="Schreibt …">
+      <span className="typing-dot size-1.5 rounded-full bg-muted" />
+      <span className="typing-dot size-1.5 rounded-full bg-muted" />
+      <span className="typing-dot size-1.5 rounded-full bg-muted" />
+    </span>
+  );
+}
+
+type Seg =
+  | { kind: "bubble"; texts: { text: string; index: number }[]; key: string }
+  | { kind: "typing"; key: string }
+  | { kind: "steps"; parts: InlineStep[]; key: string }
+  | { kind: "card"; part: MessagePart; key: string };
+
+function toSegments(parts: MessagePart[], showSteps: boolean, streaming: boolean): Seg[] {
+  const out: Seg[] = [];
+  parts.forEach((p, i) => {
+    const last = out[out.length - 1];
+    if (p.type === "text") {
+      if (!p.text) return;
+      if (last?.kind === "bubble") last.texts.push({ text: p.text, index: i });
+      else out.push({ kind: "bubble", texts: [{ text: p.text, index: i }], key: `b${i}` });
+    } else if (p.type === "tool" || p.type === "thinking") {
+      if (!showSteps) return;
+      if (last?.kind === "steps") last.parts.push(p);
+      else out.push({ kind: "steps", parts: [p], key: `s${i}` });
+    } else if (p.type === "notice" && !showSteps) {
+      return;
+    } else out.push({ kind: "card", part: p, key: `c${i}` });
+  });
+  if (streaming && !out.some((s) => s.kind === "bubble")) out.push({ kind: "typing", key: "typing" });
+  return out;
+}
+
+function BotBody({
+  message,
+  showSteps,
+  pos,
+  onJump,
+  footerTime,
+  stepsLink,
+  worklogIds,
+}: {
+  message: Message;
+  showSteps: boolean;
+  pos: StackPos;
+  onJump?: (id: string) => void;
+  footerTime: string | null;
+  stepsLink: ReactNode;
+  worklogIds: string[];
+}) {
+  const openWorklog = useApp((s) => s.openWorklog);
+  const streaming = message.status === "streaming";
+  const segs = toSegments(message.parts, showSteps, streaming);
+  const bubbles = segs.filter((s) => s.kind === "bubble" || s.kind === "typing");
+  const firstBubble = bubbles[0];
+  const lastBubble = bubbles[bubbles.length - 1];
+  const lastPart = message.parts.length - 1;
+  const label = !showSteps && streaming ? currentStepLabel(message.parts) : null;
+  const hasSteps = stepParts(message.parts).length > 0;
+
+  return (
+    <>
+      {message.replyToId && !firstBubble ? <QuoteBlock replyToId={message.replyToId} onJump={onJump} className="max-w-[min(85%,420px)]" /> : null}
+      {segs.map((s) => {
+        const first = pos.first && s === firstBubble;
+        const isLast = s === lastBubble;
+        if (s.kind === "bubble") {
+          const caretIndex = streaming ? s.texts.findIndex((t) => t.index === lastPart) : -1;
+          const showMeta = isLast && !!footerTime && !streaming;
+          return (
+            <div
+              key={s.key}
+              data-bubble
+              className={cn(
+                "bubble bubble-bot relative max-w-[85%] min-w-0 px-3.5 py-2 sm:max-w-[75%] has-[.code-block]:w-full",
+                bubbleRadius("left", first),
+              )}
+            >
+              {message.replyToId && s === firstBubble ? <QuoteBlock replyToId={message.replyToId} onJump={onJump} className="mb-1.5" /> : null}
+              <div className="flex flex-col gap-2">
+                {s.texts.map((t, i) => (
+                  <div key={t.index} className={cn(i === caretIndex && "streaming-caret", showMeta && i === s.texts.length - 1 && "meta-spacer")}>
+                    <Markdown text={t.text} />
+                  </div>
+                ))}
+              </div>
+              {showMeta ? <span className="pointer-events-none absolute right-3 bottom-[7px] text-[11px] leading-none text-muted tabular-nums">{formatTime(footerTime)}</span> : null}
+              {isLast && stepsLink ? <span className="absolute bottom-1 left-full ml-2">{stepsLink}</span> : null}
+            </div>
+          );
+        }
+        if (s.kind === "typing") {
+          const content = label ? <StatusLabel label={label} className="max-w-[min(260px,60vw)]" /> : <TypingDots />;
+          const cls = cn("bubble bubble-bot flex min-h-9 items-center px-3.5 py-1.5", bubbleRadius("left", first));
+          return hasSteps && !showSteps ? (
+            <button key={s.key} type="button" data-bubble onClick={() => openWorklog(worklogIds)} className={cls} aria-label={`${label ?? "Arbeitet"} – Arbeitsverlauf anzeigen`}>
+              {content}
+            </button>
+          ) : (
+            <div key={s.key} data-bubble className={cls}>
+              {content}
+            </div>
+          );
+        }
+        if (s.kind === "steps") {
+          return (
+            <div key={s.key} className="flex min-w-0 flex-col self-stretch pl-1">
+              {s.parts.map((p, i) =>
+                p.type === "tool" ? (
+                  <ToolStep key={p.callId} part={p} />
+                ) : (
+                  <Thinking key={`th${i}`} text={p.text} streaming={streaming && p === message.parts[lastPart]} />
+                ),
+              )}
+            </div>
+          );
+        }
+        const p = s.part;
+        switch (p.type) {
+          case "attachment":
+            return <AttachmentView key={s.key} part={p} />;
+          case "task":
+            return (
+              <div key={s.key} className="w-full max-w-[min(100%,480px)]">
+                <TaskCard taskId={p.taskId} />
+              </div>
+            );
+          case "approval":
+            return (
+              <div key={s.key} className="w-full max-w-[min(100%,480px)]">
+                <ApprovalCardById approvalId={p.approvalId} />
+              </div>
+            );
+          case "notice":
+            return (
+              <div key={s.key} className="pl-1">
+                <NoticePart kind={p.kind} text={p.text} undoToken={p.undoToken} />
+              </div>
+            );
+          default:
+            return null;
+        }
+      })}
+      {label && lastBubble?.kind === "bubble" && message.parts[lastPart]?.type !== "text" ? <StatusLabel label={label} className="max-w-full pl-1" /> : null}
+      {message.status === "error" ? <div className="pl-1 text-[12.5px] text-danger">Antwort abgebrochen.</div> : null}
+    </>
+  );
+}
+
+// ----- Plain (system lines, task transcript): steps inline, no bubbles -----
+
+function PlainBody({ message }: { message: Message }) {
   const streaming = message.status === "streaming";
   const blocks = toBlocks(message.parts);
   const lastTextIndex = message.parts.map((p) => p.type).lastIndexOf("text");
   const caretOnLast = streaming && lastTextIndex === message.parts.length - 1;
-
-  if (variant === "user") {
-    const atts = message.parts.filter((p): p is Extract<MessagePart, { type: "attachment" }> => p.type === "attachment");
-    const text = partsText(message.parts);
-    return (
-      <div className="flex flex-col items-end gap-1.5">
-        {atts.length ? (
-          <div className="flex flex-wrap justify-end gap-1.5">
-            {atts.map((a) => (
-              <AttachmentView key={a.attachmentId} part={a} />
-            ))}
-          </div>
-        ) : null}
-        {text ? (
-          <div className="selectable max-w-full rounded-[20px] bg-surface-2 px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap">
-            {highlightMentions(text, botNames)}
-          </div>
-        ) : null}
-      </div>
-    );
-  }
-
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {blocks.map((b) => {
@@ -207,6 +389,40 @@ export function MessageBody({ message, variant }: { message: Message; variant: "
       {message.status === "error" ? <div className="text-[12.5px] text-danger">Antwort abgebrochen.</div> : null}
     </div>
   );
+}
+
+// ----- User bubble -----
+
+function UserBody({ message, pos, onJump }: { message: Message; pos: StackPos; onJump?: (id: string) => void }) {
+  const botNames = useApp(useShallow((s) => Object.values(s.bots).map((b) => b.name)));
+  const atts = message.parts.filter((p): p is Extract<MessagePart, { type: "attachment" }> => p.type === "attachment");
+  const text = partsText(message.parts);
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      {message.replyToId && !text ? <QuoteBlock replyToId={message.replyToId} onJump={onJump} className="max-w-[min(100%,420px)]" /> : null}
+      {atts.length ? (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {atts.map((a) => (
+            <AttachmentView key={a.attachmentId} part={a} />
+          ))}
+        </div>
+      ) : null}
+      {text ? (
+        <div data-bubble className={cn("max-w-full bg-surface-2 px-3.5 py-2", bubbleRadius("right", pos.first))}>
+          {message.replyToId ? <QuoteBlock replyToId={message.replyToId} onJump={onJump} className="mb-1.5" /> : null}
+          <div className="selectable leading-relaxed break-words whitespace-pre-wrap">{highlightMentions(text, botNames)}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Renders the parts of a message. "plain" keeps steps inline without bubbles (system lines, task
+ * transcript); chat rows use the bubble layout in `MessageRow`.
+ */
+export function MessageBody({ message, variant, onJump }: { message: Message; variant: "plain" | "user"; onJump?: (id: string) => void }) {
+  return variant === "user" ? <UserBody message={message} pos={SOLO} onJump={onJump} /> : <PlainBody message={message} />;
 }
 
 // ---------- Reactions ----------
@@ -293,7 +509,7 @@ async function deleteMessage(m: Message) {
   }
 }
 
-function HoverBar({ message, side }: { message: Message; side: "left" | "right" }) {
+function HoverBar({ message, side, onWorklog }: { message: Message; side: "left" | "right"; onWorklog?: () => void }) {
   const setReplyTo = useApp((s) => s.setReplyTo);
   const [menuOpen, setMenuOpen] = useState(false);
   return (
@@ -333,6 +549,11 @@ function HoverBar({ message, side }: { message: Message; side: "left" | "right" 
           <DropdownItem onSelect={() => setReplyTo(message.conversationId, message.id)}>
             <CornerUpLeft /> Antworten
           </DropdownItem>
+          {onWorklog ? (
+            <DropdownItem onSelect={onWorklog}>
+              <ListTree /> Arbeitsverlauf anzeigen
+            </DropdownItem>
+          ) : null}
           <DropdownSeparator />
           <DropdownItem destructive onSelect={() => deleteMessage(message)}>
             <Trash2 /> Löschen
@@ -343,61 +564,107 @@ function HoverBar({ message, side }: { message: Message; side: "left" | "right" 
   );
 }
 
-function ReplyQuote({ replyToId, onJump }: { replyToId: string; onJump?: (id: string) => void }) {
-  const target = useApp((s) => s.messages[replyToId]);
-  const author = useApp((s) =>
-    target ? (target.author.kind === "user" ? "Du" : target.author.kind === "bot" ? (s.bots[target.author.id ?? ""]?.name ?? "Bot") : "System") : null,
-  );
-  return (
-    <button
-      onClick={() => onJump?.(replyToId)}
-      className="mb-1 flex max-w-full items-center gap-2 rounded-xl border-l-2 border-fg/25 bg-surface px-2.5 py-1.5 text-left text-[12.5px] hover:bg-surface-2"
-    >
-      <span className="shrink-0 font-medium">{author ?? "Nachricht"}</span>
-      <span className="truncate text-muted">{target ? partsText(target.parts).slice(0, 120) || "Anhang" : "nicht geladen"}</span>
-    </button>
-  );
-}
-
 export const MessageRow = memo(function MessageRow({
   message,
   mine,
   showTime,
   onJump,
   animateIn,
+  pos = SOLO,
+  showAvatar = false,
+  groupKey,
+  groupSteps = 0,
 }: {
   message: Message;
   mine: boolean;
   showTime: boolean;
   onJump?: (id: string) => void;
   animateIn: boolean;
+  pos?: StackPos;
+  /** Bot rows: avatar next to the last bubble of a stack. */
+  showAvatar?: boolean;
+  /** Bot rows: ids of the whole stack ("a,b,c"), for one combined worklog. */
+  groupKey?: string;
+  /** Bot rows: number of steps across the stack. */
+  groupSteps?: number;
 }) {
   const setReplyTo = useApp((s) => s.setReplyTo);
+  const openWorklog = useApp((s) => s.openWorklog);
   const outbox = useApp((s) => s.outbox[message.id]);
+  const showSteps = useApp((s) => s.settings?.showToolSteps ?? false);
 
-  const content = (
+  const botId = message.author.kind === "bot" ? message.author.id : null;
+  const worklogIds = groupKey ? groupKey.split(",") : [message.id];
+  const layout = mine ? null : botLayout(message, showSteps);
+  const worklogCount = groupKey ? groupSteps : (layout?.steps ?? 0);
+  const openSteps = worklogCount > 0 ? () => openWorklog(worklogIds) : undefined;
+
+  // A finished bot message with nothing visible: hidden, except as the stack's last row, where it
+  // becomes a tiny "· N Schritte" line (with the time).
+  if (layout && !layout.visible && !pos.last) return null;
+
+  const tinyLine = layout && !layout.bubble && pos.last && !layout.visible;
+  const stepsLink =
+    layout && pos.last && layout.bubble && worklogCount > 0 && message.status !== "streaming" ? (
+      <StepsLink ids={worklogIds} count={worklogCount} hoverOnly />
+    ) : null;
+
+  const content = mine ? (
     <motion.div
       id={`msg-${message.id}`}
       initial={animateIn ? { opacity: 0, y: 6 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-      className={cn("group/msg relative rounded-2xl", mine ? "flex flex-col items-end pl-12" : "pr-4")}
+      className="group/msg relative flex flex-col items-end pl-12"
     >
-      {message.replyToId ? <ReplyQuote replyToId={message.replyToId} onJump={onJump} /> : null}
-      <div className={cn(mine ? "max-w-[min(85%,560px)]" : "min-w-0", outbox === "sending" && "opacity-70")}>
-        <MessageBody message={message} variant={mine ? "user" : "bot"} />
+      <div className={cn("max-w-[85%] sm:max-w-[75%]", outbox === "sending" && "opacity-70")}>
+        <UserBody message={message} pos={pos} onJump={onJump} />
       </div>
-      <Reactions message={message} align={mine ? "end" : "start"} />
+      <Reactions message={message} align="end" />
       {outbox === "failed" ? (
         <button onClick={() => retrySend(message.id)} className="mt-1 inline-flex items-center gap-1 text-[12px] text-danger hover:underline">
           <RotateCw className="size-3" /> Nicht gesendet · Erneut versuchen
         </button>
       ) : showTime ? (
-        <span className={cn("mt-0.5 text-[11px] text-muted opacity-0 transition-opacity duration-[120ms] group-hover/msg:opacity-100", mine && "text-right")}>
+        <span className="mt-0.5 text-right text-[11px] text-muted opacity-0 transition-opacity duration-[120ms] group-hover/msg:opacity-100">
           {outbox === "sending" ? "Wird gesendet …" : formatTime(message.createdAt)}
         </span>
       ) : null}
-      {!outbox ? <HoverBar message={message} side={mine ? "right" : "left"} /> : null}
+      {!outbox ? <HoverBar message={message} side="right" /> : null}
+    </motion.div>
+  ) : (
+    <motion.div
+      id={`msg-${message.id}`}
+      initial={animateIn ? { opacity: 0, y: 6 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      className="group/msg relative pr-4"
+    >
+      <div className="flex items-end gap-2">
+        <div className="w-8 shrink-0">{showAvatar && botId ? <BotAvatar botId={botId} size={32} /> : null}</div>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          {tinyLine ? (
+            <div className="flex h-5 items-center gap-1.5 pl-1 text-[11.5px] text-muted">
+              <span className="tabular-nums">{formatTime(message.createdAt)}</span>
+              {worklogCount > 0 ? <StepsLink ids={worklogIds} count={worklogCount} hoverOnly={false} /> : null}
+            </div>
+          ) : (
+            <BotBody
+              message={message}
+              showSteps={showSteps}
+              pos={pos}
+              onJump={onJump}
+              footerTime={pos.last ? message.createdAt : null}
+              stepsLink={stepsLink}
+              worklogIds={worklogIds}
+            />
+          )}
+        </div>
+      </div>
+      <div className="pl-10">
+        <Reactions message={message} align="start" />
+      </div>
+      {!outbox && !tinyLine ? <HoverBar message={message} side="left" onWorklog={openSteps} /> : null}
     </motion.div>
   );
 
@@ -425,6 +692,11 @@ export const MessageRow = memo(function MessageRow({
             </div>
           </ContextMenuSubContent>
         </ContextMenuSub>
+        {openSteps ? (
+          <ContextMenuItem onSelect={openSteps}>
+            <ListTree /> Arbeitsverlauf anzeigen
+          </ContextMenuItem>
+        ) : null}
         <ContextMenuSeparator />
         <ContextMenuItem destructive onSelect={() => deleteMessage(message)}>
           <Trash2 /> Löschen

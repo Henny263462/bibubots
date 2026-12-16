@@ -11,6 +11,7 @@ import { motion, radius, space, useColors } from '@/lib/theme';
 import { Icon, type IconName } from './icon';
 import { Pop, toggleReaction } from './parts';
 import { Press, Txt } from './ui';
+import { openWorklog, stepCount } from './worklog';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✅', '👀'];
 
@@ -46,6 +47,17 @@ export function MessageActions({ message, onClose, onReply }: { message: Message
         void Clipboard.setStringAsync(text);
         showToast('success', 'Kopiert');
         onClose();
+      },
+    });
+  }
+  if (message.author.kind === 'bot' && stepCount(message) > 0) {
+    actions.push({
+      icon: 'list',
+      label: 'Arbeitsverlauf anzeigen',
+      run: () => {
+        onClose();
+        // Let the RN modal finish closing before presenting the sheet (iOS can only show one).
+        setTimeout(() => openWorklog(message), 250);
       },
     });
   }

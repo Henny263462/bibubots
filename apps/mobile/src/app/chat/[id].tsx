@@ -1,15 +1,16 @@
 import type { Message } from '@bibubots/shared';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BotAvatar, GroupAvatar } from '@/components/bot-avatar';
 import { Composer, type SendPayload } from '@/components/composer';
-import { DayDivider, MessageView } from '@/components/message';
+import { DayDivider, MessageView, TypingBubble } from '@/components/message';
 import { MessageActions } from '@/components/message-actions';
-import { TypingDots } from '@/components/parts';
 import { Empty, IconButton, Press, Spinner, Txt } from '@/components/ui';
+import { hasVisibleContent } from '@/components/worklog';
 import { avatarState, conversationBots, conversationTitle, harnessLabel, statusText } from '@/lib/bots';
 import { dayLabel, sameDay } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -18,7 +19,67 @@ import { api, errorText } from '@/lib/session';
 import { markReadLocal, setFocused, setHistory, showToast, upsertMessage, useApp } from '@/lib/store';
 import { space, useColors } from '@/lib/theme';
 
-type Item = { kind: 'msg'; m: Message; showAuthor: boolean; animateIn: boolean } | { kind: 'day'; key: string; label: string };
+type MsgItem = {
+  kind: 'msg';
+  m: Message;
+  groupFirst: boolean;
+  groupLast: boolean;
+  /** All messages of the bubble group incl. collapsed step-only ones (worklog link). */
+  group: Message[];
+  /** Message ids this row stands for (quote targets). */
+  ids: string[];
+  animateIn: boolean;
+};
+type Item = MsgItem | { kind: 'day'; key: string; label: string };
+
+/** Consecutive messages of one author within this window form a bubble group. */
+const GROUP_MS = 2 * 60 * 1000;
+
+function sameRun(a: Message, b: Message): boolean {
+  return (
+    a.author.kind !== 'system' &&
+    a.author.kind === b.author.kind &&
+    a.author.id === b.author.id &&
+    sameDay(a.createdAt, b.createdAt) &&
+    Math.abs(new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()) <= GROUP_MS
+  );
+}
+
+/**
+ * Chronological messages → list rows (newest first for the inverted list).
+ * Bubbles of one author within ~2 min are grouped; done bot messages without visible
+ * content collapse into their group (their steps count towards its "· N Schritte").
+ */
+function buildItems(list: Message[], inlineSteps: boolean, mountedAt: string): Item[] {
+  const out: Item[] = [];
+  let group: { shown: Message[]; all: Message[] } | null = null;
+  const flush = () => {
+    if (!group) return;
+    const { shown, all } = group;
+    const rows = shown.length ? shown : all.slice(-1);
+    rows.forEach((m, k) => {
+      const last = k === rows.length - 1;
+      out.push({ kind: 'msg', m, groupFirst: k === 0, groupLast: last, group: all, ids: last ? all.map((x) => x.id) : [m.id], animateIn: m.createdAt > mountedAt });
+    });
+    group = null;
+  };
+  list.forEach((m, i) => {
+    const prev = list[i - 1];
+    if (!prev || !sameDay(prev.createdAt, m.createdAt)) {
+      flush();
+      out.push({ kind: 'day', key: `day-${m.id}`, label: dayLabel(m.createdAt) });
+    }
+    const tail = group?.all[group.all.length - 1];
+    if (!group || !tail || !sameRun(tail, m)) {
+      flush();
+      group = { shown: [], all: [] };
+    }
+    group.all.push(m);
+    if (hasVisibleContent(m, inlineSteps)) group.shown.push(m);
+  });
+  flush();
+  return out.reverse();
+}
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,6 +96,8 @@ export default function ChatScreen() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [kb, setKb] = useState(false);
   const [mountedAt] = useState(() => new Date().toISOString());
+  const inlineSteps = useApp((s) => s.settings?.showToolSteps ?? false);
+  const reduced = useReducedMotion();
 
   const members = useMemo(() => conversationBots(conv, bots), [conv, bots]);
   const isGroup = conv?.kind === 'group';
@@ -94,18 +157,36 @@ export default function ChatScreen() {
     }
   }, [history?.hasMore, id, loadingOlder, messages]);
 
-  const items = useMemo<Item[]>(() => {
-    const list = messages ?? [];
-    const out: Item[] = [];
-    for (let i = list.length - 1; i >= 0; i--) {
-      const m = list[i]!;
-      const older = list[i - 1];
-      const showAuthor = !older || older.author.kind !== m.author.kind || older.author.id !== m.author.id || !sameDay(older.createdAt, m.createdAt);
-      out.push({ kind: 'msg', m, showAuthor, animateIn: m.createdAt > mountedAt });
-      if (!older || !sameDay(older.createdAt, m.createdAt)) out.push({ kind: 'day', key: `day-${m.id}`, label: dayLabel(m.createdAt) });
+  const items = useMemo(() => buildItems(messages ?? [], inlineSteps, mountedAt), [messages, inlineSteps, mountedAt]);
+
+  // Quote tap: scroll to the original (loading older pages if needed) and highlight it briefly.
+  const listRef = useRef<FlatList<Item>>(null);
+  const [jump, setJump] = useState<{ id: string; tries: number } | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    const index = items.findIndex((it) => it.kind === 'msg' && it.ids.includes(jump.id));
+    const hit = items[index];
+    if (hit?.kind === 'msg') {
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduced });
+      setJump(null);
+      setHighlight(hit.m.id);
+      return;
     }
-    return out;
-  }, [messages, mountedAt]);
+    if (loadingOlder) return;
+    if (!history?.hasMore || jump.tries >= 8) {
+      setJump(null);
+      showToast('info', 'Die Originalnachricht ist nicht mehr verfügbar.');
+      return;
+    }
+    setJump({ id: jump.id, tries: jump.tries + 1 });
+    void loadOlder();
+  }, [jump, items, loadingOlder, history?.hasMore, loadOlder, reduced]);
+  useEffect(() => {
+    if (!highlight) return;
+    const t = setTimeout(() => setHighlight(null), 1400);
+    return () => clearTimeout(t);
+  }, [highlight]);
 
   const streamingBots = useMemo(() => new Set((messages ?? []).filter((m) => m.status === 'streaming' && m.author.kind === 'bot').map((m) => m.author.id)), [messages]);
   const typing = Object.entries(activity ?? {}).filter(([botId]) => !streamingBots.has(botId));
@@ -183,8 +264,10 @@ export default function ChatScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           inverted
           data={items}
+          extraData={highlight}
           keyExtractor={(it) => (it.kind === 'msg' ? it.m.id : it.key)}
           renderItem={({ item }) =>
             item.kind === 'day' ? (
@@ -193,15 +276,24 @@ export default function ChatScreen() {
               <MessageView
                 message={item.m}
                 isGroup={isGroup}
-                showAuthor={item.showAuthor}
+                groupFirst={item.groupFirst}
+                groupLast={item.groupLast}
+                group={item.group}
                 animateIn={item.animateIn}
+                highlighted={item.m.id === highlight}
                 onLongPress={(m) => {
                   haptic.select();
                   setActionMsg(m);
                 }}
+                onReply={setReplyTo}
+                onQuotePress={(target) => setJump({ id: target, tries: 0 })}
               />
             )
           }
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+            setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !reduced }), 120);
+          }}
           onEndReached={() => void loadOlder()}
           onEndReachedThreshold={0.4}
           keyboardDismissMode="interactive"
@@ -209,17 +301,9 @@ export default function ChatScreen() {
           contentContainerStyle={{ paddingVertical: space.sm, flexGrow: 1 }}
           ListHeaderComponent={
             typing.length ? (
-              <View style={{ paddingHorizontal: space.lg, paddingVertical: 6, gap: 6 }}>
-                {typing.map(([botId, a]) => (
-                  <View key={botId} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <BotAvatar appearance={bots[botId]?.appearance} state={a} size={26} />
-                    {isGroup ? (
-                      <Txt variant="small" muted>
-                        {bots[botId]?.name}
-                      </Txt>
-                    ) : null}
-                    <TypingDots />
-                  </View>
+              <View style={{ paddingBottom: 4 }}>
+                {typing.map(([botId]) => (
+                  <TypingBubble key={botId} botId={botId} showName={isGroup} />
                 ))}
               </View>
             ) : undefined

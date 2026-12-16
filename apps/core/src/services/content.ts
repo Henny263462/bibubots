@@ -337,7 +337,17 @@ export class UndoService {
   constructor(private core: Core) {}
 
   /** Post a self-management notice into a conversation, optionally with an undo token. */
-  async notice(opts: { userId: string; conversationId: string | null; botId: string; kind: string; text: string; undo?: UndoAction; taskId?: string | null }) {
+  async notice(opts: {
+    userId: string;
+    conversationId: string | null;
+    botId: string;
+    kind: string;
+    text: string;
+    undo?: UndoAction;
+    taskId?: string | null;
+    /** MCP session of the caller: the notice joins that session's running answer if there is one. */
+    sessionKey?: string | null;
+  }) {
     let token: string | undefined;
     if (opts.undo) {
       token = `und_${randomToken(18)}`;
@@ -352,13 +362,17 @@ export class UndoService {
     const convId = opts.conversationId ?? (await this.core.chat.directConversation(opts.botId))?.id;
     if (!convId) return token;
     const part: MessagePart = { type: "notice", kind: opts.kind, text: opts.text, ...(token ? { undoToken: token } : {}) };
-    const msg = await this.core.chat.createMessage({
-      conversationId: convId,
-      userId: opts.userId,
-      author: { kind: "bot", id: opts.botId },
-      parts: [part],
-    });
-    if (token) await this.core.db.update(undoTokens).set({ messageId: msg.id }).where(eq(undoTokens.id, token));
+    let messageId = opts.sessionKey ? await this.core.orchestrator.attachNotice(opts.botId, opts.sessionKey, part) : null;
+    if (!messageId) {
+      const msg = await this.core.chat.createMessage({
+        conversationId: convId,
+        userId: opts.userId,
+        author: { kind: "bot", id: opts.botId },
+        parts: [part],
+      });
+      messageId = msg.id;
+    }
+    if (token) await this.core.db.update(undoTokens).set({ messageId }).where(eq(undoTokens.id, token));
     return token;
   }
 
@@ -404,12 +418,12 @@ export class UndoService {
     }
     await this.core.db.delete(undoTokens).where(eq(undoTokens.id, token));
     if (row.messageId) {
-      const msg = await this.core.chat.messageRow(row.messageId);
-      if (msg) {
-        const parts = (msg.parts as MessagePart[]).map((p) =>
-          p.type === "notice" && p.undoToken === token ? { type: "notice" as const, kind: p.kind, text: `${p.text} (rückgängig gemacht)` } : p,
-        );
-        await this.core.chat.updateMessage(msg, { parts }, userId);
+      const undone = (p: MessagePart): MessagePart =>
+        p.type === "notice" && p.undoToken === token ? { type: "notice", kind: p.kind, text: `${p.text} (rückgängig gemacht)` } : p;
+      // The notice may sit in an answer that is still streaming (held in memory by the run).
+      if (!(await this.core.orchestrator.patchLiveMessage(row.messageId, undone))) {
+        const msg = await this.core.chat.messageRow(row.messageId);
+        if (msg) await this.core.chat.updateMessage(msg, { parts: (msg.parts as MessagePart[]).map(undone) }, userId);
       }
     }
   }

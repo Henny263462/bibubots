@@ -134,6 +134,10 @@ export default function SettingsScreen() {
           </View>
         </Section>
 
+        <Section title="Chat" footer="Sonst lange auf eine Nachricht drücken → Arbeitsverlauf">
+          <ToggleRow first title="Werkzeug-Schritte im Chat anzeigen" value={settings?.showToolSteps ?? false} onChange={(v) => void patch({ showToolSteps: v })} />
+        </Section>
+
         <Section title="Benachrichtigungen" footer="Freigaben kannst du direkt in der Benachrichtigung erlauben oder ablehnen.">
           <Row
             first

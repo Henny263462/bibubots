@@ -18,7 +18,7 @@ function textOf(node: ReactNode): string {
 export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="group/code relative overflow-hidden rounded-2xl border border-border bg-surface">
+    <div className="code-block group/code relative overflow-hidden rounded-2xl border border-border bg-surface">
       <div className="flex h-9 items-center justify-between border-b border-border pr-1.5 pl-3.5">
         <span className="font-mono text-[11.5px] text-muted">{lang || "code"}</span>
         <button

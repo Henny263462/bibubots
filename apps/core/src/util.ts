@@ -104,3 +104,6 @@ export function berlinTime(d: Date): string {
 export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
+
+/** Short message reference shown to bots, e.g. "#a1b2" (last chars of the id). */
+export const shortRef = (id: string): string => `#${id.slice(-4).toLowerCase()}`;
