@@ -1,0 +1,131 @@
+# BibuBots on one server (mc1). Run from the deploy/ folder:
+#   cp .env.example .env   # fill in
+#   docker compose up -d --build                     # also builds the box image (bibubots-box:latest)
+#   docker compose --profile tunnel up -d            # optional: Cloudflare Tunnel
+# Box containers are NOT part of this file: core creates one per person via docker-proxy, each on its
+# own bridge network bibubots-box-<boxId> (only that box + core), so boxes cannot reach each other.
+name: bibubots
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bibu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-bibubots}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+
+  core:
+    build:
+      context: ..
+      dockerfile: deploy/core.Dockerfile
+    image: bibubots-core:latest
+    # Fixed name: core attaches itself to every per-box network and boxes reach it by this name.
+    container_name: bibubots-core
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATA_DIR: /data
+      BOX_RUNTIME: ${BOX_RUNTIME:-docker}
+      BOX_IMAGE: ${BOX_IMAGE:-bibubots-box:latest}
+      DOCKER_HOST: tcp://docker-proxy:2375
+      # Each box gets its own bridge network (bibubots-box-<boxId>); core connects this container to it.
+      CORE_CONTAINER_NAME: bibubots-core
+      # Boxes reach core under this URL on their network (ws://bibubots-core:4000/box/ws).
+      CORE_INTERNAL_URL: http://bibubots-core:4000
+    volumes:
+      - coredata:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      docker-proxy:
+        condition: service_started
+    networks: [internal, dockerapi]
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: bibubots-web:latest
+    restart: unless-stopped
+    environment:
+      CORE_URL: http://core:4000
+    depends_on: [core]
+    networks: [internal]
+
+  gateway:
+    image: caddy:2
+    restart: unless-stopped
+    # Local only by default; public access goes through cloudflared (or set GATEWAY_BIND=0.0.0.0).
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-8080}:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [core, web]
+    networks: [internal]
+
+  # Narrow Docker API for core: containers, images, networks, volumes (incl. POST). No exec, no swarm, no system.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      POST: 1
+      INFO: 0
+      EXEC: 0
+      BUILD: 0
+      SWARM: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [dockerapi]
+
+  # Build-only: `up --build` builds the box image for core; the container itself exits right away.
+  box-image:
+    build:
+      context: ..
+      dockerfile: box/Dockerfile
+    image: ${BOX_IMAGE:-bibubots-box:latest}
+    entrypoint: ["/bin/true"]
+    command: []
+    restart: "no"
+    network_mode: none
+
+  # Optional Cloudflare Tunnel: `docker compose --profile tunnel up -d`
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: [tunnel]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on: [gateway]
+    networks: [internal]
+
+networks:
+  # postgres, core, web, gateway, cloudflared
+  internal: {}
+  # core <-> docker-proxy only, no internet
+  dockerapi:
+    internal: true
+
+volumes:
+  pgdata:
+  coredata:
+  caddy_data:
+  caddy_config:

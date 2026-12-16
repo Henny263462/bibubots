@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "BibuBots",
+    "slug": "bibubots",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "bibubots",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#FFFFFF",
+    "ios": {
+      "bundleIdentifier": "app.bibubots.mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "BibuBots braucht Zugriff auf deine Fotos, um Bilder an Bots zu senden.",
+        "NSCameraUsageDescription": "BibuBots braucht die Kamera, um Fotos an Bots zu senden."
+      }
+    },
+    "android": {
+      "package": "app.bibubots.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#F5F3FF",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "backgroundImage": "./assets/images/android-icon-background.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#0A0A0A"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BibuBots braucht Zugriff auf deine Fotos, um Bilder an Bots zu senden."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "dark": {
+            "backgroundColor": "#0A0A0A",
+            "image": "./assets/images/splash-icon.png"
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": false,
+      "reactCompiler": true
+    }
+  }
+}

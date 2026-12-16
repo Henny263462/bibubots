@@ -1,0 +1,116 @@
+/* Shared styles for the bundled offline and server pages (monochrome, spec §8). */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f7f7f7;
+  --surface-2: #efefef;
+  --text: #0a0a0a;
+  --muted: #6b6b6b;
+  --line: #e6e6e6;
+  --accent: #0a0a0a;
+  --on-accent: #ffffff;
+  --danger: #e5484d;
+  --success: #12a150;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface-2: #1c1c1c;
+    --text: #fafafa;
+    --muted: #8f8f8f;
+    --line: #262626;
+    --accent: #fafafa;
+    --on-accent: #0a0a0a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-drag: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+img, a { -webkit-user-drag: none; }
+
+.titlebar {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  -webkit-app-region: drag;
+}
+.titlebar .controls { display: flex; height: 100%; -webkit-app-region: no-drag; }
+.titlebar button {
+  width: 46px; height: 100%; border: 0; background: transparent; color: var(--muted);
+  display: grid; place-items: center; cursor: default; transition: background 120ms var(--ease), color 120ms var(--ease);
+}
+.titlebar button:hover { background: var(--surface-2); color: var(--text); }
+.titlebar button.close:hover { background: #e81123; color: #fff; }
+.titlebar svg { width: 10px; height: 10px; stroke: currentColor; fill: none; stroke-width: 1; }
+body.mac .titlebar .controls { display: none; }
+
+main {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  animation: enter 200ms var(--ease) both;
+}
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { main { animation: none; } * { transition: none !important; } }
+
+.card { width: 100%; max-width: 400px; text-align: center; }
+.logo { width: 72px; height: 72px; margin: 0 auto 20px; display: block; }
+h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 6px; }
+p { margin: 0; color: var(--muted); }
+.muted { color: var(--muted); }
+
+form { margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+input {
+  width: 100%; height: 44px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; outline: none;
+  user-select: text;
+  transition: border-color 120ms var(--ease);
+}
+input:focus { border-color: var(--muted); }
+input::placeholder { color: var(--muted); }
+
+.btn {
+  height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid transparent;
+  font: inherit; font-weight: 500; cursor: pointer;
+  transition: opacity 120ms var(--ease), background 120ms var(--ease), transform 120ms var(--ease);
+}
+.btn:active { transform: scale(0.98); }
+.btn[disabled] { opacity: 0.5; cursor: default; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.primary:hover:not([disabled]) { opacity: 0.88; }
+.btn.secondary { background: transparent; color: var(--text); border-color: var(--line); }
+.btn.secondary:hover:not([disabled]) { background: var(--surface); }
+.btn.ghost { background: transparent; color: var(--muted); }
+.btn.ghost:hover { color: var(--text); }
+.actions { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+
+.status { min-height: 21px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.status.error { color: var(--danger); }
+.status.ok { color: var(--success); }
+
+.dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+  margin-right: 8px; vertical-align: 1px;
+}
+.dot.live { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .dot.live { animation: none; } }
+code { font-family: "Geist Mono", ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; user-select: text; }
+/* The ink body needs a hairline ring to stay visible on the dark background. */
+.logo circle { stroke: var(--line); stroke-width: 12; }

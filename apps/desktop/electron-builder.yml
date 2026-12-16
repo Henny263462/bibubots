@@ -1,0 +1,54 @@
+# electron-builder config for the BibuBots desktop shell.
+# Build: pnpm --filter @bibubots/desktop dist
+appId: app.bibubots.desktop
+productName: BibuBots
+copyright: Copyright © BibuBots
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - "!dist/**/*.map"
+  - package.json
+extraMetadata:
+  main: dist/main.cjs
+asar: true
+protocols:
+  - name: BibuBots
+    schemes:
+      - bibubots
+
+# Icons: generated from ../../assets/icon.svg by scripts/icons.mjs (pnpm --filter @bibubots/desktop icons).
+
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: BibuBots
+
+linux:
+  target:
+    - AppImage
+  category: Network;Chat
+  synopsis: Dein Team aus KI-Bots
+  icon: build/icon.png
+  mimeTypes:
+    - x-scheme-handler/bibubots
+
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+  category: public.app-category.productivity
+  icon: build/icon.png
+  extendInfo:
+    NSUserNotificationAlertStyle: alert
+dmg:
+  title: BibuBots

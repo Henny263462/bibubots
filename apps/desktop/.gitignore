@@ -1,0 +1,4 @@
+release/
+dist/
+# Generated icons are committed (root .gitignore ignores build/).
+!build/

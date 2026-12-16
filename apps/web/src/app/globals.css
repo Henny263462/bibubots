@@ -1,0 +1,580 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------- Design tokens (spec §8) ---------- */
+:root {
+  --bg: #ffffff;
+  --surface: #f7f7f7;
+  --surface-2: #efefef;
+  --fg: #0a0a0a;
+  --muted: #6b6b6b;
+  --border: #e6e6e6;
+  --accent: #0a0a0a;
+  --accent-fg: #ffffff;
+  --hover: rgba(10, 10, 10, 0.045);
+  --press: rgba(10, 10, 10, 0.08);
+  --success: #12a150;
+  --warning: #c27c0e;
+  --danger: #e5484d;
+  --overlay: rgba(10, 10, 10, 0.28);
+  --shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.05);
+  --titlebar-h: 0px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0a0a0a;
+  --surface: #141414;
+  --surface-2: #1c1c1c;
+  --fg: #fafafa;
+  --muted: #8f8f8f;
+  --border: #262626;
+  --accent: #fafafa;
+  --accent-fg: #0a0a0a;
+  --hover: rgba(250, 250, 250, 0.055);
+  --press: rgba(250, 250, 250, 0.09);
+  --success: #3dd68c;
+  --warning: #f5a524;
+  --danger: #ff6369;
+  --overlay: rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color-scheme: dark;
+}
+
+/* Electron: custom title bar (DESKTOP_TITLEBAR_HEIGHT = 40). */
+html.is-desktop {
+  --titlebar-h: 40px;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-hover: var(--hover);
+  --color-press: var(--press);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --shadow-pop: var(--shadow-pop);
+  --ease-out: var(--ease-out);
+}
+
+/* ---------- Base: app, not a web page ---------- */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 768px) {
+  body {
+    font-size: 14px;
+  }
+}
+
+img,
+a,
+svg {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+[role="button"],
+[role="menuitem"],
+[role="tab"],
+label {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"],
+.selectable,
+.selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input,
+textarea {
+  cursor: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--fg) 35%, transparent);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+/* Thin custom scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 16%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--fg) 14%, transparent);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--fg) 28%, transparent);
+}
+
+.scroll-area {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Disable transitions while switching theme (no fades between palettes). */
+.no-transitions,
+.no-transitions * {
+  transition: none !important;
+}
+
+/* Electron drag regions */
+.app-drag {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.app-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* ---------- Markdown (bot messages) ---------- */
+.md {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.md > * + * {
+  margin-top: 0.65em;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.1em;
+}
+.md h1 {
+  font-size: 1.3em;
+}
+.md h2 {
+  font-size: 1.18em;
+}
+.md h3 {
+  font-size: 1.06em;
+}
+.md ul,
+.md ol {
+  padding-left: 1.35em;
+}
+.md ul {
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li + li {
+  margin-top: 0.2em;
+}
+.md li::marker {
+  color: var(--muted);
+}
+.md a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.md a:hover {
+  text-decoration-color: var(--fg);
+}
+.md blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.9em;
+  color: var(--muted);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.md :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border-radius: 6px;
+  padding: 0.12em 0.36em;
+}
+.md table {
+  border-collapse: collapse;
+  font-size: 0.95em;
+  display: block;
+  overflow-x: auto;
+}
+.md th,
+.md td {
+  border: 1px solid var(--border);
+  padding: 0.35em 0.7em;
+  text-align: left;
+}
+.md th {
+  background: var(--surface);
+  font-weight: 600;
+}
+.md input[type="checkbox"] {
+  margin-right: 0.4em;
+  vertical-align: middle;
+}
+
+/* Streaming caret */
+.streaming-caret > .md > :last-child::after,
+.streaming-caret > .caret-host::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.17em;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.55;
+  animation: caret-blink 1s steps(2, start) infinite;
+}
+@keyframes caret-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+/* ---------- Avatar animation hints ---------- */
+.av g[class^="av-"],
+.av g[class*=" av-"] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.av-blink {
+  animation: av-blink var(--av-blink-dur, 5.2s) var(--av-delay, 0s) infinite;
+}
+@keyframes av-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.5% {
+    transform: scaleY(0.12);
+  }
+}
+.av-look {
+  animation: av-look 2.4s var(--av-delay, 0s) ease-in-out infinite;
+}
+@keyframes av-look {
+  0%,
+  100% {
+    transform: translateX(-2.5px);
+  }
+  45%,
+  55% {
+    transform: translateX(2.5px);
+  }
+}
+.av-bob {
+  animation: av-bob 2.2s var(--av-delay, 0s) ease-in-out infinite;
+}
+@keyframes av-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.6px);
+  }
+}
+.av-pulse {
+  animation: av-pulse 1.4s ease-in-out infinite;
+}
+.av-pulse + .av-pulse {
+  animation-delay: 0.25s;
+}
+@keyframes av-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.av-pop {
+  animation: av-pop 220ms var(--ease-out) 1;
+}
+@keyframes av-pop {
+  0% {
+    transform: scale(0.9);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.av-float {
+  animation: av-float 2.6s ease-out infinite;
+}
+@keyframes av-float {
+  0% {
+    transform: translate(0, 3px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(3px, -6px);
+    opacity: 0;
+  }
+}
+
+/* Status dot pulse (allowed constant motion: status indicator) */
+.status-pulse {
+  animation: status-pulse 1.6s ease-in-out infinite;
+}
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Typing dots */
+.typing-dot {
+  animation: typing-dot 1.2s ease-in-out infinite;
+}
+.typing-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-blink,
+  .av-look,
+  .av-bob,
+  .av-pop,
+  .av-float {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Radix overlay animations (short, ease-out, no overshoot) ---------- */
+.anim-overlay[data-state="open"] {
+  animation: fade-in 180ms var(--ease-out);
+}
+.anim-overlay[data-state="closed"] {
+  animation: fade-out 120ms ease-in forwards;
+}
+.anim-dialog[data-state="open"] {
+  animation: dialog-in 200ms var(--ease-out);
+}
+.anim-dialog[data-state="closed"] {
+  animation: dialog-out 120ms ease-in forwards;
+}
+.anim-pop {
+  transform-origin: var(--radix-popper-transform-origin, var(--radix-dropdown-menu-content-transform-origin, center));
+}
+.anim-pop[data-state="open"],
+.anim-pop[data-state="delayed-open"],
+.anim-pop[data-state="instant-open"] {
+  animation: pop-in 140ms var(--ease-out);
+}
+.anim-pop[data-state="closed"] {
+  animation: pop-out 100ms ease-in forwards;
+}
+.anim-sheet-right[data-state="open"] {
+  animation: sheet-right-in 220ms var(--ease-out);
+}
+.anim-sheet-right[data-state="closed"] {
+  animation: sheet-right-out 160ms ease-in forwards;
+}
+.anim-sheet-left[data-state="open"] {
+  animation: sheet-left-in 220ms var(--ease-out);
+}
+.anim-sheet-left[data-state="closed"] {
+  animation: sheet-left-out 160ms ease-in forwards;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes sheet-right-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-right-out {
+  to {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-left-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+@keyframes sheet-left-out {
+  to {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+@keyframes reaction-pop {
+  from {
+    transform: scale(0.8);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.reaction-pop {
+  animation: reaction-pop 180ms var(--ease-out);
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

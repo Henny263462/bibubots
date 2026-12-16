@@ -1,0 +1,11 @@
+{
+  "name": "@bibubots/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "@bibubots/shared": "workspace:*", "zod": "^4.1.0" }
+}

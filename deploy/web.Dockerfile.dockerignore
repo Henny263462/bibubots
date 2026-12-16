@@ -1,0 +1,18 @@
+# Used by BuildKit for deploy/web.Dockerfile (context = repo root).
+**/node_modules
+**/.next
+**/dist
+**/.expo
+**/.turbo
+**/coverage
+**/*.log
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+data
+apps/mobile/ios
+apps/mobile/android
+apps/desktop/out
+deploy/.env

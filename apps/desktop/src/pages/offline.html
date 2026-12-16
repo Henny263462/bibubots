@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BibuBots – Keine Verbindung</title>
+  <link rel="stylesheet" href="shell.css" />
+</head>
+<body>
+  <header class="titlebar">
+    <div class="controls">
+      <button id="tb-min" title="Minimieren" aria-label="Minimieren"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+      <button id="tb-max" title="Maximieren" aria-label="Maximieren"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9"/></svg></button>
+      <button id="tb-close" class="close" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+    </div>
+  </header>
+  <main>
+    <div class="card">
+      <svg class="logo" viewBox="0 0 1024 1024" aria-hidden="true"><circle cx="512" cy="512" r="440" fill="#17131F"/><g transform="translate(512 512) scale(1.4667) translate(-512 -512)"><rect x="552" y="372" width="84" height="84" rx="22" fill="#FFFFFF" transform="rotate(-8 594 414)"/><rect x="672" y="360" width="84" height="84" rx="22" fill="#FFFFFF" transform="rotate(-8 714 402)"/></g></svg>
+      <h1>Keine Verbindung</h1>
+      <p>Der Server <code id="server"></code> ist gerade nicht erreichbar.</p>
+      <div class="status" id="status" role="status" aria-live="polite" style="margin-top: 16px"></div>
+      <div class="actions">
+        <button id="retry" class="btn primary" type="button">Erneut versuchen</button>
+        <button id="change" class="btn secondary" type="button">Server ändern</button>
+      </div>
+    </div>
+  </main>
+  <script src="shell.js"></script>
+  <script src="offline.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+out/
+build/
+.expo/
+data/
+*.log
+.env
+.env.*
+!.env.example
+.turbo/
+coverage/
+apps/mobile/ios/
+apps/mobile/android/

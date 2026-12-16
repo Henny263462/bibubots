@@ -1,0 +1,100 @@
+# syntax=docker/dockerfile:1.7
+# BibuBots box image: one unprivileged container per person (Xvfb screens, Chromium, harness CLIs, box-agent).
+# Build context is the repository root:
+#   docker build -f box/Dockerfile -t bibubots-box:latest .
+# (deploy/docker-compose.yml does the same via `docker compose --profile build build box-image`.)
+
+ARG NODE_VERSION=24
+ARG PNPM_VERSION=11.4.0
+
+# ---------------------------------------------------------------------------
+# 1) Bundle the box-agent (TypeScript + workspace packages -> dist/main.js)
+# ---------------------------------------------------------------------------
+FROM node:${NODE_VERSION}-bookworm-slim AS builder
+ARG PNPM_VERSION
+# Dev builds while pnpm-lock.yaml lags behind a package.json: --build-arg PNPM_INSTALL_FLAGS=--no-frozen-lockfile
+ARG PNPM_INSTALL_FLAGS=--frozen-lockfile
+RUN npm install -g pnpm@${PNPM_VERSION} && pnpm --version
+WORKDIR /src
+COPY . .
+# Only the box-agent, its workspace deps and the root devDependencies (tsx/esbuild).
+# No install scripts: nothing native runs here, the runtime deps are installed in stage 2.
+RUN pnpm install ${PNPM_INSTALL_FLAGS} --ignore-scripts --filter "bibubots" --filter "@bibubots/box-agent..." \
+ && pnpm --filter @bibubots/box-agent run build
+
+# ---------------------------------------------------------------------------
+# 2) Runtime node_modules of the bundle (node-pty is compiled here: no Linux prebuilds)
+# ---------------------------------------------------------------------------
+FROM node:${NODE_VERSION}-bookworm AS deps
+WORKDIR /opt/box-agent
+COPY --from=builder /src/apps/box-agent/dist/ ./
+RUN npm install --omit=dev --no-audit --no-fund \
+ && npm cache clean --force \
+ && test -f node_modules/node-pty/build/Release/pty.node
+
+# ---------------------------------------------------------------------------
+# 3) Runtime image
+# ---------------------------------------------------------------------------
+FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+ARG CODEX_VERSION=latest
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      tini ca-certificates curl git python3 ripgrep jq less procps unzip openssh-client \
+      locales tzdata \
+      xvfb openbox x11vnc websockify xdotool x11-apps x11-utils imagemagick \
+      chromium \
+      fonts-dejavu-core fonts-liberation2 fonts-noto-core fonts-noto-color-emoji \
+ && sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/; s/^# *en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen \
+ && locale-gen \
+ && rm -rf /var/lib/apt/lists/*
+
+# The node image ships user "node" with uid 1000; the box user is bibu (uid/gid 1000).
+RUN userdel -r node 2>/dev/null || true; groupdel node 2>/dev/null || true; \
+    groupadd -g 1000 bibu \
+ && useradd -m -u 1000 -g 1000 -s /bin/bash -d /home/bibu bibu \
+ && mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+
+# box-agent bundle + its runtime node_modules
+COPY --from=deps /opt/box-agent /opt/box-agent
+
+# Harness CLIs: Codex from npm, Claude Code = the native binary that ships with the Agent SDK
+# (same version the SDK drives, so `claude auth login` and turns always agree).
+RUN npm install -g @openai/codex@${CODEX_VERSION} --no-audit --no-fund \
+ && npm cache clean --force \
+ && claude_bin="$(ls -d /opt/box-agent/node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude | grep -v musl | head -n1)" \
+ && test -x "$claude_bin" \
+ && ln -s "$claude_bin" /usr/local/bin/claude \
+ && claude --version && codex --version
+
+# Entrypoint: hides BOX_TOKEN from /proc/<pid>/environ, then execs tini.
+COPY box/entrypoint.sh /usr/local/bin/bibu-entrypoint
+RUN sed -i 's/\r$//' /usr/local/bin/bibu-entrypoint && chmod 755 /usr/local/bin/bibu-entrypoint
+
+# Home is a per-person Docker volume; a fresh volume is seeded from this (bibu-owned) directory.
+RUN mkdir -p /home/bibu/.harness/claude /home/bibu/.harness/codex /home/bibu/.bibu /home/bibu/shared /home/bibu/bots \
+ && chown -R bibu:bibu /home/bibu
+
+ENV NODE_ENV=production \
+    HOME=/home/bibu \
+    BOX_HOME=/home/bibu \
+    LANG=de_DE.UTF-8 \
+    LC_ALL=de_DE.UTF-8 \
+    TZ=Europe/Berlin \
+    CHROMIUM_BIN=/usr/bin/chromium \
+    CLAUDE_CODE_EXECUTABLE=/usr/local/bin/claude \
+    CLAUDE_CONFIG_DIR=/home/bibu/.harness/claude \
+    CODEX_HOME=/home/bibu/.harness/codex \
+    DISABLE_AUTOUPDATER=1 \
+    BROWSER=true
+
+USER bibu
+WORKDIR /home/bibu
+
+# websockify ports for screens (display N -> 6080+N), reachable only on the box network.
+EXPOSE 6081-6099
+
+# tini (exec'd by the entrypoint) reaps X11/Chromium/harness children; no root at runtime (cap_drop: ALL).
+ENTRYPOINT ["/usr/local/bin/bibu-entrypoint"]
+CMD ["node", "--enable-source-maps", "/opt/box-agent/main.js"]

@@ -1,0 +1,48 @@
+import { TOOLS } from "@bibubots/shared";
+import { describe, expect, it } from "vitest";
+import { toMcpTool } from "../src/mcp/gateway.js";
+import { callableTools, searchTools, visibleTools } from "../src/mcp/visibility.js";
+
+const names = (t: { name: string }[]) => t.map((x) => x.name);
+
+describe("tool visibility", () => {
+  it("always-on groups + bot groups only", () => {
+    const v = names(visibleTools(["web"], { mode: "native", isTask: false }));
+    expect(v).toContain("chat_send");
+    expect(v).toContain("task_start");
+    expect(v).toContain("memory_search");
+    expect(v).toContain("web_search");
+    expect(v).not.toContain("browser_open");
+    expect(v).not.toContain("routine_create");
+    expect(v).not.toContain("tools_search");
+  });
+
+  it("meta mode exposes only alwaysLoad tools + tools_search/tools_call", () => {
+    const v = names(visibleTools(["web", "browser", "routines"], { mode: "meta", isTask: false }));
+    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "task_start", "task_status", "tools_call", "tools_search"].sort());
+  });
+
+  it("tasks cannot start tasks or decide about screens", () => {
+    const v = names(callableTools(["screen"], { isTask: true }));
+    expect(v).not.toContain("task_start");
+    expect(v).not.toContain("screen_assign");
+    expect(v).toContain("screen_request");
+    expect(v).toContain("computer_click");
+  });
+
+  it("alwaysLoad tools carry the anthropic meta flag and a JSON schema", () => {
+    const t = toMcpTool(TOOLS.find((x) => x.name === "task_start")!);
+    expect(t._meta).toEqual({ "anthropic/alwaysLoad": true });
+    expect(t.inputSchema.type).toBe("object");
+    expect(Object.keys(t.inputSchema.properties ?? {})).toContain("prompt");
+    expect(toMcpTool(TOOLS.find((x) => x.name === "web_scrape")!)._meta).toBeUndefined();
+  });
+
+  it("tools_search scores name, group and description", () => {
+    const all = callableTools(["browser", "routines", "web", "screen"], { isTask: false });
+    expect(searchTools(all, "browser click", 3)[0]?.name).toBe("browser_click");
+    expect(names(searchTools(all, "routine", 5))).toContain("routine_create");
+    expect(searchTools(all, "web search", 1)[0]?.name).toBe("web_search");
+    expect(searchTools(all, "zzzzqq", 5)).toEqual([]);
+  });
+});

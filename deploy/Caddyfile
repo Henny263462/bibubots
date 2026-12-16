@@ -1,0 +1,36 @@
+# BibuBots gateway. TLS terminates in front (Cloudflare Tunnel or another reverse proxy),
+# so Caddy only listens on plain HTTP :80 inside the compose network.
+{
+	auto_https off
+	admin off
+	servers {
+		# cloudflared / a reverse proxy in front: take the real client IP from its headers.
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+}
+
+:80 {
+	# Box connections (/box/ws) only from private networks: docker boxes talk to core:4000 directly,
+	# this route is only for BOX_RUNTIME=external boxes in the LAN. A leaked BOX_TOKEN stays useless
+	# from the internet.
+	@boxPublic {
+		path /box/*
+		not client_ip private_ranges
+	}
+
+	# Core: REST, WebSockets (/api/ws, /api/screens/:id/vnc), MCP gateway, box connections.
+	@core path /api /api/* /mcp /mcp/* /box/*
+	handle @core {
+		respond @boxPublic 403
+		reverse_proxy core:4000 {
+			# Stream responses (SSE / MCP streamable HTTP) without buffering.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}
