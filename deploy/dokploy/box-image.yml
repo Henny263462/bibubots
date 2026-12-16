@@ -1,0 +1,12 @@
+# BibuBots on Dokploy, part 4/4: builds the box image (bibubots-box:latest) that core starts per person.
+# The container itself exits immediately; only the image matters.
+services:
+  box-image:
+    build:
+      context: ../..
+      dockerfile: box/Dockerfile
+    image: bibubots-box:latest
+    entrypoint: ["/bin/true"]
+    command: []
+    restart: "no"
+    network_mode: none

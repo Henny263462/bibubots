@@ -1,0 +1,54 @@
+# BibuBots on Dokploy, part 2/4: core (API, WebSockets, MCP gateway, box manager) + narrow Docker API proxy.
+# Dokploy domain: <host> path /api → service core, port 4000.
+services:
+  core:
+    build:
+      context: ../..
+      dockerfile: deploy/core.Dockerfile
+    image: bibubots-core:latest
+    # Fixed name: core attaches itself to every per-box network and boxes reach it by this name.
+    container_name: bibubots-core
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATA_DIR: /data
+      DOCKER_HOST: tcp://docker-proxy:2375
+      CORE_CONTAINER_NAME: bibubots-core
+      CORE_INTERNAL_URL: http://bibubots-core:4000
+    volumes:
+      - coredata:/data
+    depends_on: [docker-proxy]
+    networks: [bibubots, dockerapi]
+
+  # Containers, images, networks, volumes (incl. POST). No exec, build, swarm or system API.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      POST: 1
+      INFO: 0
+      EXEC: 0
+      BUILD: 0
+      SWARM: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [dockerapi]
+
+networks:
+  bibubots:
+    external: true
+    name: bibubots
+  dockerapi:
+    internal: true
+
+volumes:
+  coredata:
+    external: true
+    name: ${COREDATA_VOLUME:-bibubots-lnuent_coredata}

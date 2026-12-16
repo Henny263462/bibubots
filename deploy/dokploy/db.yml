@@ -1,0 +1,29 @@
+# BibuBots on Dokploy, part 1/4: Postgres.
+# Creates the shared network "bibubots" that core and web join. Deploy this first.
+services:
+  postgres:
+    image: postgres:17
+    container_name: bibubots-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bibu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD fehlt}
+      POSTGRES_DB: ${POSTGRES_DB:-bibubots}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [bibubots]
+
+networks:
+  bibubots:
+    name: bibubots
+
+volumes:
+  # External on purpose: survives deleting this Dokploy service. Name kept from the first (single-compose) setup.
+  pgdata:
+    external: true
+    name: ${PGDATA_VOLUME:-bibubots-lnuent_pgdata}

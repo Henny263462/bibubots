@@ -183,3 +183,20 @@ core legt sie beim nächsten Bedarf mit dem neuen Image wieder an.
   muss genau die Box und `bibubots-core` zeigen. Verbindet sich eine Box nicht: Läuft core unter dem Namen `bibubots-core`?
 - `docker compose exec core curl -s http://docker-proxy:2375/version` – Docker-Zugriff von core
 - Box-Image fehlt → Schritt 3. Box startet nicht → `BOX_MEMORY_MB` und freien RAM prüfen.
+
+## Dokploy (aufgeteilt in mehrere Services)
+
+Statt einer großen Compose-Datei kann BibuBots in Dokploy als vier Compose-Services laufen (`deploy/dokploy/`). So baut ein Push nur das neu, was sich geändert hat:
+
+| Service | Datei | Watch Paths | Domain |
+| --- | --- | --- | --- |
+| DB | `deploy/dokploy/db.yml` | `deploy/dokploy/db.yml` | – |
+| Core | `deploy/dokploy/core.yml` | `apps/core/**`, `packages/**`, `deploy/core.Dockerfile*`, `deploy/dokploy/core.yml`, `pnpm-lock.yaml` | `<host>` Pfad `/api` → `core:4000` |
+| Web | `deploy/dokploy/web.yml` | `apps/web/**`, `packages/**`, `deploy/web.Dockerfile*`, `deploy/dokploy/web.yml`, `pnpm-lock.yaml` | `<host>` Pfad `/` → `web:3000` |
+| Box-Image | `deploy/dokploy/box-image.yml` | `box/**`, `apps/box-agent/**`, `packages/shared/**`, `deploy/dokploy/box-image.yml`, `pnpm-lock.yaml` | – |
+
+- Reihenfolge beim ersten Mal: DB (legt das Netz `bibubots` an), Box-Image, Core, Web.
+- Traefik leitet `/api` (REST, WebSockets, Login) direkt an den Core, alles andere an die Web-App; Caddy wird hier nicht gebraucht. `/box` und `/mcp` sind von außen nicht erreichbar.
+- Umgebung: DB braucht `POSTGRES_*`; Core braucht alles aus `.env.example`, mit `DATABASE_URL=postgres://bibu:…@bibubots-postgres:5432/bibubots`. Web braucht nichts.
+- Die Volumes sind `external` (Standard: `bibubots-lnuent_pgdata`, `bibubots-lnuent_coredata`, änderbar über `PGDATA_VOLUME` / `COREDATA_VOLUME`) und überleben das Löschen eines Services. Vorher einmal anlegen: `docker volume create <name>`.
+- Ein neues Box-Image wirkt erst, wenn die Box einer Person neu erstellt wird.
