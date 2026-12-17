@@ -49,6 +49,6 @@ networks:
     internal: true
 
 volumes:
+  # Fixed name: created on first deploy, reused afterwards.
   coredata:
-    external: true
     name: ${COREDATA_VOLUME:-bibubots-lnuent_coredata}

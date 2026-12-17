@@ -23,7 +23,7 @@ networks:
     name: bibubots
 
 volumes:
-  # External on purpose: survives deleting this Dokploy service. Name kept from the first (single-compose) setup.
+  # Fixed name: created on first deploy, reused afterwards (also after deleting the Dokploy service).
+  # Name kept from the first (single-compose) setup.
   pgdata:
-    external: true
     name: ${PGDATA_VOLUME:-bibubots-lnuent_pgdata}
