@@ -102,6 +102,8 @@ export interface UiActionCtx {
   response: UiResponse | undefined;
   /** Action id currently being sent. */
   pending: string | null;
+  /** Live card: action id the bot is still working on (tapped, card not updated yet). */
+  awaiting: string | null;
   /** True when the card cannot be answered (already answered, sending, not a bot message). */
   locked: boolean;
   act(action: string, values?: UiValues): void;
@@ -129,13 +131,13 @@ export function ActionPill({
   icon?: UiIconName;
   size?: "sm" | "md";
 }) {
-  const { act, locked, pending, response } = useUiActions();
+  const { act, locked, pending, awaiting, response } = useUiActions();
   const chosen = response?.action === id;
-  const busy = pending === id;
+  const busy = pending === id || awaiting === id;
   return (
     <button
       type="button"
-      disabled={locked}
+      disabled={locked || busy}
       onClick={(e) => {
         e.stopPropagation();
         act(id);

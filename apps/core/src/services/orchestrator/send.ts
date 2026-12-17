@@ -207,10 +207,15 @@ export async function attachNotice(host: RunHost, botId: string, sessionKey: str
 
 /** Change parts of a message that a running turn still holds in memory. False if no run holds it. */
 export async function patchLiveMessage(host: RunHost, messageId: string, fn: (p: MessagePart) => MessagePart): Promise<boolean> {
+  return patchLiveParts(host, messageId, (parts) => parts.map(fn));
+}
+
+/** Like patchLiveMessage, but may add or drop parts (card edits replacing the text above the card). */
+export async function patchLiveParts(host: RunHost, messageId: string, fn: (parts: MessagePart[]) => MessagePart[]): Promise<boolean> {
   for (const run of host.runs.values()) {
     for (const b of run.bubbles) {
       if (b.message?.id !== messageId) continue;
-      b.parts = b.parts.map(fn);
+      b.parts = fn(b.parts);
       if (b.sealed) await refreshClosed(host.core, run, b);
       else {
         publishUpdated(host.core, run, b);

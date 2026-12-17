@@ -116,7 +116,7 @@ export function stripMarkers(text: string): string {
 }
 
 /** Tools that talk in the chat instead of doing work; main runs keep them out of the worklog. */
-const CHAT_TOOLS = new Set(["send_message", "send_ui", "chat_react"]);
+const CHAT_TOOLS = new Set(["send_message", "send_ui", "update_ui", "chat_react"]);
 
 /** True for `send_message` / `chat_react` in any harness naming (mcp__bibu__x, bibu.x, tools_call{name:x}, ACP titles). */
 export function isChatTool(tool: string, input: unknown, title?: string): boolean {

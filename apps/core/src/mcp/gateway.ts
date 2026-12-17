@@ -52,6 +52,8 @@ export function summarizeCall(name: string, args: Record<string, unknown>): stri
       return `Antwort im Chat: „${s(args.text)}“`;
     case "send_ui":
       return `Karte im Chat${args.text ? `: „${s(args.text)}“` : ""}`;
+    case "update_ui":
+      return `Karte ${s(args.message)} aktualisieren`;
     case "chat_send":
       return `Nachricht in anderen Chat senden: „${s(args.text)}“`;
     case "bots_create":
@@ -175,7 +177,7 @@ export class Gateway {
     const input = parsed.data as Record<string, unknown>;
     const conversationId = b.conversationId ?? (await this.core.chat.directConversation(bot.id))?.id ?? null;
     // Replying in the current chat is the bot's normal answer: never gated by rules.
-    if (name === "send_message" || name === "send_ui") return this.execute(b, bot, def, input);
+    if (name === "send_message" || name === "send_ui" || name === "update_ui") return this.execute(b, bot, def, input);
     const special = name === "bots_update_instructions";
     const blocked = await this.gate(b, bot, {
       conversationId,

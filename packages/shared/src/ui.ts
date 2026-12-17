@@ -5,7 +5,7 @@ import { z } from "zod";
  * with the `send_ui` tool. Clients render every block with their own native components, so the look
  * stays consistent. Two levels only: top-level blocks; `card` and `columns` hold leaf blocks.
  * Interactive leaves (`buttons`, `form`, list/email items with `action`) report back through
- * POST /api/messages/:id/ui-action; the choice is posted as a reply of the person.
+ * POST /api/messages/:id/ui-action; the choice reaches the bot as a silent system note (no chat message).
  */
 
 const Id = z.string().min(1).max(64).regex(/^[A-Za-z0-9_.:-]+$/, "Nur Buchstaben, Ziffern, _ . : -");
@@ -248,7 +248,14 @@ export type UiResponse = z.infer<typeof UiResponse>;
 export const UiPart = z.object({
   type: z.literal("ui"),
   blocks: z.array(UiBlock).min(1).max(20),
+  /** Answered once: the card locks and shows the choice. Not set on live cards. */
   response: UiResponse.optional(),
+  /** Live card: stays interactive, every tap goes to the bot, who updates the card (update_ui). */
+  live: z.boolean().optional(),
+  /** Latest tap on a live card (the card shows that the bot is on it until `updatedAt` passes it). */
+  last: UiResponse.optional(),
+  /** Set when the bot changed the card after sending it. */
+  updatedAt: z.string().optional(),
 });
 export type UiPart = z.infer<typeof UiPart>;
 

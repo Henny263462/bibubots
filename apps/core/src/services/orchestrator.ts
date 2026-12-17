@@ -9,7 +9,7 @@ import { handleEvent, type EventHost } from "./orchestrator/events.js";
 import { finishRun } from "./orchestrator/finish.js";
 import { launchRun, oneShotRun, type LaunchOpts } from "./orchestrator/launch.js";
 import { ReactionNotices } from "./orchestrator/reactions.js";
-import { attachNotice, patchLiveMessage, sendMessage } from "./orchestrator/send.js";
+import { attachNotice, patchLiveMessage, patchLiveParts, sendMessage } from "./orchestrator/send.js";
 import { startMainTurn } from "./orchestrator/turn.js";
 import type { MainSession, Run, RunResult } from "./orchestrator/types.js";
 import { formatMessageLine } from "./prompt.js";
@@ -208,6 +208,10 @@ export class Orchestrator implements EventHost {
   /** Change parts of a message that a running turn still holds in memory. False if no run holds it. */
   async patchLiveMessage(messageId: string, fn: (p: MessagePart) => MessagePart): Promise<boolean> {
     return patchLiveMessage(this, messageId, fn);
+  }
+
+  async patchLiveParts(messageId: string, fn: (parts: MessagePart[]) => MessagePart[]): Promise<boolean> {
+    return patchLiveParts(this, messageId, fn);
   }
 
   // ---------------------------------------------------------------- box events

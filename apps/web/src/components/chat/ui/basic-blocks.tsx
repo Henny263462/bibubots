@@ -2,12 +2,12 @@
 
 import type { UiLeaf } from "@bibubots/shared";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Check, ExternalLink } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { api } from "@/lib/api";
 import { openExternal } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { Markdown } from "../markdown";
-import { ActionPill, TONE_DOT, TONE_TEXT, UiIcon } from "./kit";
+import { ActionPill, ENTER, TONE_DOT, TONE_TEXT, UiIcon } from "./kit";
 
 type Of<T extends UiLeaf["type"]> = Extract<UiLeaf, { type: T }>;
 
@@ -111,28 +111,60 @@ export function ProgressBlock({ b }: { b: Of<"progress"> }) {
 }
 
 export function ListBlock({ b }: { b: Of<"list"> }) {
+  const reduce = useReducedMotion();
   const checklist = b.items.some((it) => it.done !== undefined);
+  const keys = new Set<string>();
+  // Stable keys so the bot's updates (tick, add, remove) animate per item instead of re-rendering the list.
+  const keyOf = (it: Of<"list">["items"][number], i: number) => {
+    const k = it.action?.id ?? it.title;
+    if (keys.has(k)) return `${k}:${i}`;
+    keys.add(k);
+    return k;
+  };
   return (
     <ul className="-mx-1 flex flex-col">
-      {b.items.map((it, i) => (
-        <li key={i} className="flex items-center gap-3 rounded-xl px-1 py-1.5">
-          {checklist ? (
-            <span className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-full border", it.done ? "border-fg bg-fg text-bg" : "border-border")}>
-              {it.done ? <Check className="size-3" strokeWidth={3} /> : null}
-            </span>
-          ) : it.icon ? (
-            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-surface-2">
-              <UiIcon name={it.icon} />
-            </span>
-          ) : null}
-          <div className="min-w-0 flex-1">
-            <div className={cn("text-[14px] leading-snug", it.done && "text-muted line-through decoration-muted/60")}>{it.title}</div>
-            {it.subtitle ? <div className="mt-0.5 line-clamp-2 text-[12.5px] text-muted">{it.subtitle}</div> : null}
-          </div>
-          {it.meta ? <span className="shrink-0 text-[12.5px] text-muted tabular-nums">{it.meta}</span> : null}
-          {it.action ? <ActionPill id={it.action.id} label={it.action.label} size="sm" /> : null}
-        </li>
-      ))}
+      <AnimatePresence initial={false}>
+        {b.items.map((it, i) => (
+          <motion.li
+            key={keyOf(it, i)}
+            layout={reduce ? false : "position"}
+            initial={reduce ? false : { opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            transition={ENTER}
+            className="overflow-hidden"
+          >
+            <div className="flex items-center gap-3 rounded-xl px-1 py-1.5">
+              {checklist ? (
+                <span
+                  className={cn(
+                    "inline-flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ease-out",
+                    it.done ? "border-fg bg-fg text-bg" : "border-border",
+                  )}
+                >
+                  <AnimatePresence initial={false}>
+                    {it.done ? (
+                      <motion.span key="tick" initial={reduce ? false : { scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} transition={{ type: "spring", stiffness: 700, damping: 30 }}>
+                        <Check className="size-3" strokeWidth={3} />
+                      </motion.span>
+                    ) : null}
+                  </AnimatePresence>
+                </span>
+              ) : it.icon ? (
+                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-surface-2">
+                  <UiIcon name={it.icon} />
+                </span>
+              ) : null}
+              <div className="min-w-0 flex-1">
+                <div className={cn("text-[14px] leading-snug transition-colors duration-150", it.done && "text-muted line-through decoration-muted/60")}>{it.title}</div>
+                {it.subtitle ? <div className="mt-0.5 line-clamp-2 text-[12.5px] text-muted">{it.subtitle}</div> : null}
+              </div>
+              {it.meta ? <span className="shrink-0 text-[12.5px] text-muted tabular-nums">{it.meta}</span> : null}
+              {it.action ? <ActionPill id={it.action.id} label={it.action.label} size="sm" /> : null}
+            </div>
+          </motion.li>
+        ))}
+      </AnimatePresence>
     </ul>
   );
 }

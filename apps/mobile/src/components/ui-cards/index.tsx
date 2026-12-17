@@ -1,12 +1,12 @@
 import type { UiBlock, UiLeaf, UiPart } from '@bibubots/shared';
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { radius, space, useColors } from '@/lib/theme';
 
 import { Icon } from '../icon';
 import { Txt } from '../ui';
-import { UiCardProvider } from './context';
+import { UiCardProvider, useAwaiting } from './context';
 import { UiLeafView } from './leaf';
 import { ui, UiIconView } from './tokens';
 
@@ -92,8 +92,10 @@ function CardHeader({ b }: { b: CardBlock }) {
  */
 export function UiPartView({ messageId, part, width }: { messageId: string; part: UiPart; width: number }) {
   const c = useColors();
+  const awaiting = useAwaiting(part);
+  const answered = part.live ? undefined : part.response;
   return (
-    <UiCardProvider messageId={messageId} response={part.response}>
+    <UiCardProvider messageId={messageId} response={answered} awaiting={awaiting}>
       <View style={{ width, gap: 8 }}>
         {groups(part.blocks).map((g, i) => {
           if (g.kind === 'card') {
@@ -122,11 +124,18 @@ export function UiPartView({ messageId, part, width }: { messageId: string; part
             </Panel>
           );
         })}
-        {part.response ? (
-          <View style={[ui.row, { gap: 5, paddingLeft: 4 }]} accessibilityLabel={`Beantwortet: ${part.response.label}`}>
+        {answered ? (
+          <View style={[ui.row, { gap: 5, paddingLeft: 4 }]} accessibilityLabel={`Beantwortet: ${answered.label}`}>
             <Icon name="check" size={13} color={c.muted} strokeWidth={2.2} />
             <Txt variant="tiny" muted numberOfLines={1} style={{ flexShrink: 1 }}>
-              Beantwortet · {part.response.label}
+              Beantwortet · {answered.label}
+            </Txt>
+          </View>
+        ) : part.live || part.updatedAt ? (
+          <View style={[ui.row, { gap: 6, paddingLeft: 4 }]}>
+            {awaiting ? <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.7 }] }} /> : <View style={[styles.liveDot, { backgroundColor: c.muted }]} />}
+            <Txt variant="tiny" muted numberOfLines={1}>
+              {awaiting ? 'Wird aktualisiert…' : `${part.live ? 'Live' : 'Aktualisiert'}${part.updatedAt ? ` · ${new Date(part.updatedAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : ''}`}
             </Txt>
           </View>
         ) : null}
@@ -138,4 +147,5 @@ export function UiPartView({ messageId, part, width }: { messageId: string; part
 const styles = StyleSheet.create({
   panel: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, padding: space.md + 2, gap: 12, overflow: 'hidden' },
   cell: { borderRadius: 12, padding: 10 },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
 });

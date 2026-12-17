@@ -86,7 +86,7 @@ export function renderParts(parts: MessagePart[], toolOutputMax = 300): string {
         out.push(`[Werkzeug ${p.tool}: ${p.title}${p.output ? ` → ${truncate(p.output.replace(/\s+/g, " "), toolOutputMax)}` : ""}]`);
         break;
       case "ui":
-        out.push(`[Karte: ${truncate(uiText(p.blocks).replace(/\n/g, " · "), 400)}${p.response ? ` → beantwortet: ${p.response.label}` : ""}]`);
+        out.push(`[${p.live ? "Live-Karte" : "Karte"}: ${truncate(uiText(p.blocks).replace(/\n/g, " · "), 400)}${p.response ? ` → beantwortet: ${p.response.label}` : ""}]`);
         break;
       case "task":
         out.push(`[Auftrag ${p.taskId}]`);

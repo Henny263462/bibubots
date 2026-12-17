@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { useColors } from '@/lib/theme';
+import { motion, useColors } from '@/lib/theme';
 
 import { Icon } from '../icon';
 import { Txt } from '../ui';
@@ -13,12 +14,25 @@ const sep = (c: { line: string }, i: number) => (i > 0 ? { borderTopWidth: Style
 /** Result lists and checklists (`done` set → round check). */
 export function ListBlock({ b }: { b: LeafOf<'list'> }) {
   const c = useColors();
+  // Stable keys so the bot's updates (tick, add, remove) animate per item.
+  const seen = new Set<string>();
+  const keyOf = (it: LeafOf<'list'>['items'][number], i: number) => {
+    const k = it.action?.id ?? it.title;
+    if (seen.has(k)) return `${k}:${i}`;
+    seen.add(k);
+    return k;
+  };
   return (
     <View>
       {b.items.map((it, i) => {
         const check = it.done !== undefined;
         return (
-          <View key={i} style={[styles.item, sep(c, i)]}>
+          <Animated.View
+            key={keyOf(it, i)}
+            entering={FadeIn.duration(motion.base).easing(motion.ease)}
+            exiting={FadeOut.duration(motion.fast).easing(motion.ease)}
+            layout={LinearTransition.duration(motion.base).easing(motion.ease)}
+            style={[styles.item, sep(c, i)]}>
             {check ? (
               <View style={[styles.check, it.done ? { backgroundColor: c.text, borderColor: c.text } : { borderColor: c.muted }]} accessibilityLabel={it.done ? 'Erledigt' : 'Offen'}>
                 {it.done ? <Icon name="check" size={12} color={c.bg} strokeWidth={3} /> : null}
@@ -54,7 +68,7 @@ export function ListBlock({ b }: { b: LeafOf<'list'> }) {
                 </View>
               ) : null}
             </View>
-          </View>
+          </Animated.View>
         );
       })}
     </View>

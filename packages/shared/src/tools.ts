@@ -35,11 +35,31 @@ export const TOOLS = [
     risk: "write",
     alwaysLoad: true,
     description:
-      "Reply in the current chat with an interactive card from the BibuBots UI library: lists of e-mails, contact cards, appointments, weather, charts (bar/line/area/pie/donut), tables, key facts, checklists, buttons and small forms. Use it whenever structure helps more than prose (overviews, choices, numbers). Blocks: top-level blocks; `card` and `columns` group leaf blocks. Buttons, forms and item actions come back to you as a reply of the person (\"Auswahl: …\"). Keep text in German and short. Optional `text` shows as a normal bubble above the card.",
+      "Reply in the current chat with an interactive card from the BibuBots UI library: lists of e-mails, contact cards, appointments, weather, charts (bar/line/area/pie/donut), tables, key facts, checklists, buttons and small forms. Use it whenever structure helps more than prose (overviews, choices, numbers). Blocks: top-level blocks; `card` and `columns` group leaf blocks. Taps on buttons, forms and item actions reach you as a [System] note (not as a chat message). A normal card locks after the first answer; `live: true` keeps it open (checklists, shopping lists, dashboards) and you keep it current with update_ui. Keep text in German and short. Optional `text` shows as a normal bubble above the card.",
     input: z.object({
       text: z.string().max(4000).optional().describe("Short message above the card (markdown)"),
       blocks: z.array(z.object({ type: z.string() }).passthrough()).min(1).max(20).describe(UI_CATALOG),
+      live: z.boolean().optional().describe("Keep the card interactive after taps (you update it with update_ui)"),
       replyTo: z.string().optional().describe("Message to quote: short ref \"#a1b2\" or full id"),
+    }),
+  }),
+  def({
+    name: "update_ui",
+    group: "chat",
+    risk: "write",
+    alwaysLoad: true,
+    description:
+      "Change one of your cards already in the chat instead of sending a new one: tick off list items, add or remove entries, update numbers, progress or a chart, show a result after a tap. Either `blocks` (replaces all blocks) or `ops` (small edits by path into the blocks array, e.g. {path:\"0.children.1.items.2.done\", value:true}; `remove: true` deletes, `insert: true` inserts before that index, an index equal to the length appends). Call with only `message` to read the card's current blocks as JSON. `reopen` unlocks an answered card; `live` switches live mode. The person sees the card change in place, no new message.",
+    input: z.object({
+      message: z.string().min(1).describe("The card's message: short ref \"#a1b2\" or full id"),
+      blocks: z.array(z.object({ type: z.string() }).passthrough()).min(1).max(20).optional().describe("New blocks (same catalog as send_ui)"),
+      ops: z
+        .array(z.object({ path: z.string().min(1).max(120), value: z.unknown().optional(), remove: z.boolean().optional(), insert: z.boolean().optional() }))
+        .max(40)
+        .optional(),
+      text: z.string().max(4000).optional().describe("Replace the bubble text above the card (\"\" removes it)"),
+      reopen: z.boolean().optional(),
+      live: z.boolean().optional(),
     }),
   }),
   def({

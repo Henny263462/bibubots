@@ -1,7 +1,7 @@
 import { TOOLS, type ToolDef } from "@bibubots/shared";
 
 /** Tools only the main session may use (tasks have depth 1, do not chat and do not decide about screens). */
-const MAIN_ONLY = new Set(["send_message", "send_ui", "task_start", "task_options", "screen_assign", "screen_queue", "screen_open_extra"]);
+const MAIN_ONLY = new Set(["send_message", "send_ui", "update_ui", "task_start", "task_options", "screen_assign", "screen_queue", "screen_open_extra"]);
 
 export interface VisibilityOpts {
   mode: "native" | "meta";

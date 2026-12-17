@@ -20,7 +20,7 @@ describe("tool visibility", () => {
 
   it("meta mode exposes only alwaysLoad tools + tools_search/tools_call", () => {
     const v = names(visibleTools({ mode: "meta", isTask: false }));
-    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "send_message", "send_ui", "task_start", "task_status", "tools_call", "tools_search"].sort());
+    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "send_message", "send_ui", "task_start", "task_status", "tools_call", "tools_search", "update_ui"].sort());
   });
 
   it("tasks cannot start tasks, chat or decide about screens", () => {
