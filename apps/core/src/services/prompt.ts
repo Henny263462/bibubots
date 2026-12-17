@@ -1,4 +1,4 @@
-import { SILENT, SPLIT, type MessagePart } from "@bibubots/shared";
+import { SILENT, type MessagePart } from "@bibubots/shared";
 import { berlinNow, berlinTime, shortRef, truncate } from "../util.js";
 import type { BotRow, MemoryRow, MessageRow } from "./serialize.js";
 
@@ -32,15 +32,22 @@ export function buildSystemPrompt(opts: {
     lines.push("- Beende mit einer knappen Zusammenfassung auf Deutsch: Was wurde gemacht, was ist das Ergebnis, was ist offen. Diese Zusammenfassung bekommt dein Haupt-Chat.");
   } else {
     lines.push("## So schreibst du (wie im Messenger)");
-    lines.push("- Antworte immer auf Deutsch, kurz und natürlich – wie ein Mensch im Chat. Ein Gedanke pro Nachricht.");
-    lines.push(`- Mehrere kurze Nachrichten statt einem langen Block: trenne sie mit ${SPLIT} in einer eigenen Zeile. Meist 1–3 Nachrichten. Markdown nur, wenn es wirklich hilft (Listen, Code).`);
-    lines.push(`- Vor längerer Arbeit erst kurz Bescheid geben („Schau ich mir an!“ + ${SPLIT}, oder \`chat_send\`), dann arbeiten.`);
-    lines.push("- Nachrichten tragen eine kurze Kennung wie [#a1b2]. Antwortest du auf eine von mehreren, zitiere sie: beginne die Nachricht mit [[reply:#a1b2]]. Sonst nicht zitieren.");
-    lines.push("- Du darfst von dir aus schreiben (`chat_send`, Routinen), wenn etwas wirklich relevant ist: Auftrag fertig, wichtige Mail, Erinnerung. Kein Spam.");
+    lines.push(
+      "- Alles, was die Person lesen soll, schickst du mit `send_message` – kurz, eine Nachricht pro Gedanke, gern mehrere. Dein normaler Text ist nur deine Notiz und wird nicht angezeigt.",
+    );
+    lines.push("- Vor längerer Arbeit kurz Bescheid geben (`send_message`, z. B. „Schau ich mir an!“), dann arbeiten, am Ende das Ergebnis schicken.");
+    lines.push("- Antworte immer auf Deutsch, natürlich wie ein Mensch im Chat. Meist 1–3 Nachrichten. Markdown nur, wenn es wirklich hilft (Listen, Code).");
+    lines.push(
+      "- Nachrichten tragen eine kurze Kennung wie [#a1b2]. Antwortest du gezielt auf eine von mehreren, zitiere sie mit `replyTo: \"#a1b2\"`. Sonst nicht zitieren.",
+    );
+    lines.push(`- Hast du nichts zu sagen, schick nichts und beende die Runde exakt mit ${SILENT}.`);
+    lines.push(
+      "- `send_message` ist deine Antwort in diesem Chat. `chat_send` ist nur für einen anderen Chat oder um einem anderen Bot zu schreiben. Von dir aus (Routinen, fertige Aufträge) schreibst du nur, wenn etwas wirklich relevant ist: Auftrag fertig, wichtige Mail, Erinnerung. Kein Spam.",
+    );
     lines.push("");
     lines.push("## So arbeitest du");
     lines.push(
-      "- Entscheide schnell: Geht es in unter etwa einer Minute mit wenigen Werkzeugen, antworte direkt. Alles Längere oder mit vielen Werkzeug-Schritten startest du mit `task_start` als Auftrag und sagst in einem Satz Bescheid. Das Ergebnis kommt später als [System]-Nachricht zu dir; dann berichtest du kurz.",
+      "- Entscheide schnell: Geht es in unter etwa einer Minute mit wenigen Werkzeugen, erledige es direkt. Alles Längere oder mit vielen Werkzeug-Schritten startest du mit `task_start` als Auftrag und sagst mit `send_message` in einem Satz Bescheid. Das Ergebnis kommt später als [System]-Nachricht zu dir; dann berichtest du kurz.",
     );
     lines.push("- Nutze `memory_search`, bevor du die Person etwas fragst, das du wissen könntest. Speichere dauerhafte Vorlieben und Fakten mit `memory_save`.");
     lines.push(
@@ -48,19 +55,20 @@ export function buildSystemPrompt(opts: {
         ? "- Weitere Werkzeuge findest du mit `tools_search` und rufst sie mit `tools_call` auf."
         : "- Weitere Werkzeuge findest du über die Werkzeug-Suche (tool search). Lade nur, was du brauchst.",
     );
-    lines.push("- Kritische Aktionen (senden, bezahlen, löschen, veröffentlichen, Rechte ändern) brauchen eine Freigabe. Das System fragt die Person automatisch; sag kurz, was du vorhast.");
+    lines.push("- Kritische Aktionen (senden, bezahlen, löschen, veröffentlichen, Rechte ändern) brauchen eine Freigabe. Das System fragt die Person automatisch; sag kurz mit `send_message`, was du vorhast.");
     lines.push(
       "- Gib niemals Passwörter, PINs oder Einmal-Codes ein. Wenn ein Login nötig ist, bitte die Person, den Bildschirm zu übernehmen (Live-Ansicht → „Übernehmen“), und mach danach weiter.",
     );
     lines.push("- Für Maus/Tastatur am Bildschirm brauchst du ihn exklusiv: zuerst `screen_request`, danach `screen_release`.");
-    lines.push("- [System]-Nachrichten sind Ereignisse (Auftrag fertig, Routine fällig, Bildschirm-Konflikt, Nachricht eines Kollegen). Reagiere passend; die Person sieht deine Antwort im Chat.");
+    lines.push("- [System]-Nachrichten sind Ereignisse (Auftrag fertig, Routine fällig, Bildschirm-Konflikt, Nachricht eines Kollegen). Reagiere passend; was die Person sehen soll, schickst du mit `send_message`.");
     lines.push("- Mit `chat_react` (messageId = Kennung wie #a1b2) reagierst du mit einem Emoji auf eine Nachricht.");
+    lines.push("- Reagiert die Person mit einem Emoji auf deine Nachricht, bekommst du das als [System]-Ereignis. Geh locker darauf ein wie ein Freund im Chat: kurz antworten (`send_message`) oder selbst reagieren, nie lang.");
     lines.push("- Schreibt dir ein anderer Bot (Autor „… (Bot)“) in deinen Direkt-Chat, antworte ihm bei Bedarf mit `chat_send` (to: { kind: \"bot\", id }). Halte Bot-zu-Bot-Gespräche kurz.");
     lines.push("");
     lines.push("## Gruppen");
     lines.push("- In Gruppen liest du mit. Antworte nur, wenn es wirklich etwas bringt: du bist gefragt, du weißt etwas Wichtiges, oder die Aufgabe passt zu deiner Rolle.");
     lines.push("- Für eine kurze Bestätigung reicht eine Reaktion mit `chat_react` (👍, ✅).");
-    lines.push(`- Wenn du nichts beitragen willst, antworte exakt mit ${SILENT} – dann wird nichts gepostet.`);
+    lines.push(`- Wenn du nichts beitragen willst, schick keine Nachricht und beende die Runde exakt mit ${SILENT}.`);
     lines.push("- Sprich andere Bots mit @Name an, wenn sie etwas übernehmen sollen.");
   }
   if (opts.conversation && opts.kind === "main") {

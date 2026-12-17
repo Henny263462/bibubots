@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { Effort, HarnessAuthState, HarnessDef, ModelInfo } from "./entities";
 import { BotEvent } from "./events";
+import { BoxSpaceEvents, BoxSpaceRpc } from "./box-space";
+import { StorageBoxEvents, StorageBoxRpc } from "./storage";
 
 /**
  * Protocol between core and box-agent over one WebSocket (`/box/ws`).
@@ -117,6 +119,10 @@ export const BoxRpc = {
   "files.read": { params: z.object({ path: z.string() }), result: z.object({ base64: z.string() }) },
   "files.write": { params: z.object({ path: z.string(), base64: z.string() }), result: z.object({ ok: z.boolean() }) },
   "skills.sync": { params: z.object({ botId: z.string(), cwd: z.string(), skills: z.array(SkillFile) }), result: z.object({ ok: z.boolean() }) },
+  // ---- box page: files browser, desktop, terminals (box-space.ts)
+  ...BoxSpaceRpc,
+  // ---- harness installs + storage management (storage.ts)
+  ...StorageBoxRpc,
 } as const;
 export type BoxRpcMethod = keyof typeof BoxRpc;
 export type BoxRpcParams<M extends BoxRpcMethod> = z.input<(typeof BoxRpc)[M]["params"]>;
@@ -151,6 +157,10 @@ export const BoxEvent = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("login.done"), loginId: z.string(), ok: z.boolean(), detail: z.string().optional() }),
   z.object({ type: z.literal("screen.activity"), display: z.number().int() }),
+  // ---- box page: terminal output/exit (box-space.ts)
+  ...BoxSpaceEvents,
+  // ---- harness install progress (storage.ts)
+  ...StorageBoxEvents,
 ]);
 export type BoxEvent = z.infer<typeof BoxEvent>;
 

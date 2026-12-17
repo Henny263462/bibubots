@@ -1,0 +1,3 @@
+# BibuBots box: Chromium started from the desktop runs in an unprivileged container without
+# user namespaces, so the sandbox cannot start; /dev/shm is small.
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage --password-store=basic --no-first-run"

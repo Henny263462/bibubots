@@ -1,38 +1,77 @@
 import type { Conversation } from '@bibubots/shared';
 import { router } from 'expo-router';
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
 
 import { haptic } from '@/lib/haptics';
 import { api, errorText } from '@/lib/session';
-import { showToast, upsertConversation } from '@/lib/store';
+import { showToast, upsertConversation, useApp } from '@/lib/store';
 
-/** Long-press menu of a chat row: mute, archive/restore, profile. */
-export function openChatMenu(conv: Conversation) {
-  haptic.select();
-  const patch = async (body: { settings?: { muted: boolean }; archived?: boolean }, done?: string) => {
-    try {
-      upsertConversation(await api().call('PATCH /api/conversations/:id', { params: { id: conv.id }, body }));
-      if (done) showToast('success', done);
-    } catch (e) {
-      showToast('error', errorText(e));
-    }
-  };
-  const actions: { label: string; destructive?: boolean; run: () => void }[] = [
-    { label: conv.settings.muted ? 'Stummschaltung aufheben' : 'Stummschalten', run: () => void patch({ settings: { muted: !conv.settings.muted } }) },
-    conv.archived
-      ? { label: 'Wiederherstellen', run: () => void patch({ archived: false }, 'Chat wiederhergestellt') }
-      : { label: 'Archivieren', run: () => void patch({ archived: true }, 'Chat archiviert') },
-    {
-      label: conv.kind === 'direct' ? 'Bot-Profil' : 'Gruppe bearbeiten',
-      run: () => {
-        if (conv.kind === 'direct' && conv.botId) router.push({ pathname: '/bot/[id]', params: { id: conv.botId } });
-        else router.push({ pathname: '/group/[id]', params: { id: conv.id } });
-      },
-    },
-  ];
-  if (Platform.OS === 'ios') {
-    ActionSheetIOS.showActionSheetWithOptions({ options: [...actions.map((a) => a.label), 'Abbrechen'], cancelButtonIndex: actions.length, title: conv.title }, (i) => actions[i]?.run());
-  } else {
-    Alert.alert(conv.title, undefined, [...actions.map((a) => ({ text: a.label, onPress: a.run })), { text: 'Abbrechen', style: 'cancel' as const }], { cancelable: true });
+import { showActionSheet } from './action-sheet';
+import type { MenuItem, MenuSections } from './native-menu-types';
+
+/** Pin / unpin a chat: optimistic (the list re-sorts at once), rolled back with a toast if the server refuses. */
+export async function setPinned(conv: Conversation, pinned: boolean) {
+  const before = useApp.getState().conversations[conv.id] ?? conv;
+  upsertConversation({ ...before, pinnedAt: pinned ? new Date().toISOString() : null });
+  haptic.light();
+  try {
+    upsertConversation(await api().call('PATCH /api/conversations/:id', { params: { id: conv.id }, body: { pinned } }));
+  } catch (e) {
+    const now = useApp.getState().conversations[conv.id];
+    if (now) upsertConversation({ ...now, pinnedAt: before.pinnedAt ?? null });
+    showToast('error', `${pinned ? 'Anheften' : 'Loslösen'} fehlgeschlagen: ${errorText(e)}`);
   }
+}
+
+async function patchConversation(conv: Conversation, body: { settings?: { muted: boolean }; archived?: boolean }, done?: string) {
+  try {
+    upsertConversation(await api().call('PATCH /api/conversations/:id', { params: { id: conv.id }, body }));
+    if (done) showToast('success', done);
+  } catch (e) {
+    showToast('error', errorText(e));
+  }
+}
+
+/**
+ * Actions of a chat (row context menu, chat header "Mehr"): pin + mute, profile, archive/restore.
+ * Used by the native menus (iOS UIMenu / Android Material) and the in-app sheet fallback.
+ */
+export function chatMenuSections(conv: Conversation, opts: { profile?: boolean } = {}): MenuSections {
+  const pinned = !!conv.pinnedAt;
+  const muted = conv.settings.muted;
+  const first: MenuItem[] = [];
+  // Archiving clears the pin server-side, so archived chats offer no pin.
+  if (!conv.archived) first.push({ id: 'pin', title: pinned ? 'Loslösen' : 'Anheften', sf: pinned ? 'pin.slash' : 'pin', run: () => void setPinned(conv, !pinned) });
+  first.push({ id: 'mute', title: muted ? 'Ton an' : 'Stummschalten', sf: muted ? 'bell' : 'bell.slash', run: () => void patchConversation(conv, { settings: { muted: !muted } }, muted ? 'Ton an' : 'Stummgeschaltet') });
+  const sections: MenuSections = [first];
+  if (opts.profile !== false) {
+    const direct = conv.kind === 'direct' && !!conv.botId;
+    sections.push([
+      {
+        id: 'profile',
+        title: direct ? 'Bot-Profil' : 'Gruppe bearbeiten',
+        sf: direct ? 'person.crop.circle' : 'person.2',
+        run: () => {
+          if (direct) router.push({ pathname: '/bot/[id]', params: { id: conv.botId! } });
+          else router.push({ pathname: '/group/[id]', params: { id: conv.id } });
+        },
+      },
+    ]);
+  }
+  sections.push([
+    conv.archived
+      ? { id: 'restore', title: 'Wiederherstellen', sf: 'tray.and.arrow.up', run: () => void patchConversation(conv, { archived: false }, 'Chat wiederhergestellt') }
+      : { id: 'archive', title: 'Archivieren', sf: 'archivebox', destructive: true, run: () => void patchConversation(conv, { archived: true }, 'Chat archiviert') },
+  ]);
+  return sections;
+}
+
+/** In-app sheet with the chat actions – the long-press fallback where no native context menu is used (Android rows). */
+export function openChatMenu(conv: Conversation, opts: { profile?: boolean } = {}) {
+  haptic.light();
+  showActionSheet(
+    conv.title,
+    chatMenuSections(conv, opts)
+      .flat()
+      .map((it) => ({ label: it.title, destructive: it.destructive, run: it.run })),
+  );
 }

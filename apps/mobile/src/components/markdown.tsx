@@ -153,8 +153,7 @@ function inline(text: string, c: Colors, keyBase: string): ReactNode[] {
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
-function CodeBlock({ lang, text }: { lang: string; text: string }) {
-  const c = useColors();
+function CodeBlock({ lang, text, c }: { lang: string; text: string; c: Colors }) {
   return (
     <View style={[styles.codeBlock, { backgroundColor: c.surface, borderColor: c.line }]}>
       <View style={styles.codeHead}>
@@ -179,8 +178,18 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
   );
 }
 
-export const Markdown = memo(function Markdown({ text, color, style }: { text: string; color?: string; style?: TextStyle }) {
-  const c = useColors();
+/** Text that contains a fenced code block (bubbles take their full width for it). */
+export function hasCodeBlock(text: string): boolean {
+  return /^\s*```/m.test(text);
+}
+
+/**
+ * `colors` overrides theme tokens for the surface the text sits on (e.g. an inverted user bubble):
+ * text, muted, line and surface/surface2 (inline code, code blocks).
+ */
+export const Markdown = memo(function Markdown({ text, color, style, colors }: { text: string; color?: string; style?: TextStyle; colors?: Partial<Colors> }) {
+  const theme = useColors();
+  const c: Colors = colors ? { ...theme, ...colors } : theme;
   const blocks = useMemo(() => parseBlocks(text), [text]);
   const base: TextStyle = { color: color ?? c.text, fontSize: 16, lineHeight: 23, ...style };
   return (
@@ -201,7 +210,7 @@ export const Markdown = memo(function Markdown({ text, color, style }: { text: s
               </Text>
             );
           case 'code':
-            return <CodeBlock key={key} lang={b.lang} text={b.text} />;
+            return <CodeBlock key={key} lang={b.lang} text={b.text} c={c} />;
           case 'quote':
             return (
               <View key={key} style={[styles.quote, { borderLeftColor: c.line }]}>
@@ -216,7 +225,8 @@ export const Markdown = memo(function Markdown({ text, color, style }: { text: s
                 {b.items.map((item, j) => (
                   <View key={j} style={styles.li}>
                     <Text style={[base, styles.bullet, { color: b.ordered ? base.color : c.muted }]}>{b.ordered ? `${b.start + j}.` : '•'}</Text>
-                    <Text style={[base, { flex: 1 }]}>{inline(item, c, `${key}-${j}`)}</Text>
+                    {/* flexShrink, not flex: 1 – a 0 flex-basis inside a content-sized bubble wraps one word per line. */}
+                    <Text style={[base, styles.liText]}>{inline(item, c, `${key}-${j}`)}</Text>
                   </View>
                 ))}
               </View>
@@ -235,5 +245,6 @@ const styles = StyleSheet.create({
   code: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   quote: { borderLeftWidth: 3, paddingLeft: 10 },
   li: { flexDirection: 'row', gap: 8, paddingRight: 4 },
+  liText: { flexShrink: 1, flexGrow: 0 },
   bullet: { minWidth: 16, textAlign: 'right' },
 });

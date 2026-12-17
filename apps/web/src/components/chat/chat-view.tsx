@@ -1,7 +1,7 @@
 "use client";
 
 import type { Conversation } from "@bibubots/shared";
-import { ArrowLeft, Bell, BellOff, MoreHorizontal, PanelRight, Paperclip, Pencil } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, MoreHorizontal, PanelRight, Paperclip, Pencil, Pin, PinOff } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRef, useState, type DragEvent } from "react";
@@ -12,6 +12,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@/components/ui/menu";
 import { api } from "@/lib/api";
 import { BOT_STATUS_LABEL } from "@/lib/labels";
+import { setChatPinned } from "@/lib/pin";
 import { cn, errorMessage } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/use-now";
 import { PANEL_INLINE_QUERY, showPanel, useApp } from "@/store/app";
@@ -81,6 +82,11 @@ function ChatHeader({ conversation }: { conversation: Conversation }) {
           <DropdownItem onSelect={() => openPanel(conversation.kind === "group" ? "group" : "profile")}>
             <Pencil /> {conversation.kind === "group" ? "Gruppe bearbeiten" : "Bot bearbeiten"}
           </DropdownItem>
+          {!conversation.archived ? (
+            <DropdownItem onSelect={() => void setChatPinned(conversation, !conversation.pinnedAt)}>
+              {conversation.pinnedAt ? <PinOff /> : <Pin />} {conversation.pinnedAt ? "Loslösen" : "Anheften"}
+            </DropdownItem>
+          ) : null}
           <DropdownItem onSelect={toggleMute}>
             {conversation.settings.muted ? <Bell /> : <BellOff />} {conversation.settings.muted ? "Stummschaltung aufheben" : "Stummschalten"}
           </DropdownItem>

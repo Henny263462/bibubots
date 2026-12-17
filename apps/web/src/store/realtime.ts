@@ -10,6 +10,7 @@ import { api, isUnauthorized, wsUrl } from "@/lib/api";
 import { getDesktop } from "@/lib/desktop";
 import { desktopNotify } from "@/lib/desktop-notify";
 import { trackStepTiming } from "@/lib/step-timing";
+import { onHarnessInstallEvent } from "@/components/settings/harnesses/install-store";
 import { applyTheme } from "@/lib/theme";
 import { useApp } from "./app";
 
@@ -113,6 +114,7 @@ export function useRealtime() {
           // Electron has no Web Push: local notifications, decided against the pre-event state.
           desktopNotify(e, (url) => router.push(url));
           trackStepTiming(e);
+          onHarnessInstallEvent(e);
           useApp.getState().applyEvent(e);
           syncQueries(qc, e);
         },

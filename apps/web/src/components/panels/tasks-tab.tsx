@@ -8,12 +8,12 @@ import { toast } from "sonner";
 import { harnessLabel, TaskStatusIcon, useTaskElapsed } from "@/components/chat/task-card";
 import { IconButton } from "@/components/ui/icon-button";
 import { Segmented } from "@/components/ui/segmented";
-import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { TASK_STATUS_LABEL } from "@/lib/labels";
 import { qk } from "@/lib/queries";
 import { errorMessage, formatListTime } from "@/lib/utils";
 import { useApp } from "@/store/app";
+import { EmptyState, HoverActions, ListRow, LoadingState, TabToolbar, ToolbarHint } from "./panel-ui";
 
 function TaskRow({ task }: { task: Task }) {
   const live = useApp((s) => s.tasks[task.id]) ?? task;
@@ -28,22 +28,21 @@ function TaskRow({ task }: { task: Task }) {
     }
   };
   return (
-    <div className="group/t flex items-center gap-1 rounded-2xl hover:bg-hover">
-      <button onClick={() => openTask(live.id)} className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2.5 text-left">
-        <TaskStatusIcon status={live.status} className="size-7" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium">{live.title}</span>
-          <span className="block truncate text-[12px] text-muted">
-            {TASK_STATUS_LABEL[live.status]} · {harnessLabel(live.harness)} · {elapsed ?? formatListTime(live.createdAt)}
-          </span>
-        </span>
-      </button>
-      {active ? (
-        <IconButton label="Abbrechen" size="sm" className="mr-1.5 opacity-0 group-hover/t:opacity-100" onClick={cancel}>
-          <Square className="!size-3 fill-current" />
-        </IconButton>
-      ) : null}
-    </div>
+    <ListRow
+      onClick={() => openTask(live.id)}
+      leading={<TaskStatusIcon status={live.status} className="size-8" />}
+      title={live.title}
+      subtitle={`${TASK_STATUS_LABEL[live.status]} · ${harnessLabel(live.harness)} · ${elapsed ?? formatListTime(live.createdAt)}`}
+      trailing={
+        active ? (
+          <HoverActions>
+            <IconButton label="Abbrechen" size="sm" onClick={cancel}>
+              <Square className="!size-3 fill-current" />
+            </IconButton>
+          </HoverActions>
+        ) : null
+      }
+    />
   );
 }
 
@@ -59,8 +58,8 @@ export function TasksTab({ botId }: { botId: string }) {
   const list = [...(q.data ?? [])].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   return (
-    <div className="scroll-area h-full px-2 py-3">
-      <div className="mb-2 px-2">
+    <div className="flex h-full flex-col">
+      <TabToolbar>
         <Segmented
           value={filter}
           onChange={setFilter}
@@ -69,19 +68,24 @@ export function TasksTab({ botId }: { botId: string }) {
             { value: "active", label: "Aktiv" },
           ]}
         />
+        {list.length ? <ToolbarHint>{list.length === 1 ? "1 Auftrag" : `${list.length} Aufträge`}</ToolbarHint> : null}
+      </TabToolbar>
+      <div className="scroll-area min-h-0 flex-1 px-2 pb-4">
+        {q.isLoading ? (
+          <LoadingState />
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon={<ListTodo />}
+            text={filter === "active" ? "Gerade läuft kein Auftrag." : "Längere Arbeiten des Bots erscheinen hier."}
+          />
+        ) : (
+          <div className="space-y-0.5">
+            {list.map((t) => (
+              <TaskRow key={t.id} task={t} />
+            ))}
+          </div>
+        )}
       </div>
-      {q.isLoading ? (
-        <div className="flex justify-center py-10 text-muted">
-          <Spinner className="size-5" />
-        </div>
-      ) : list.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-[13px] text-muted">
-          <ListTodo className="size-5" />
-          {filter === "active" ? "Gerade läuft kein Auftrag." : "Noch keine Aufträge."}
-        </div>
-      ) : (
-        list.map((t) => <TaskRow key={t.id} task={t} />)
-      )}
     </div>
   );
 }

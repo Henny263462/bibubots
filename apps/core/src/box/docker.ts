@@ -48,11 +48,26 @@ export class DockerRuntime {
    * `exists`: container state; `isolated` is false for containers created before per-box
    * networks (attached to anything else than their own network) – those get recreated.
    */
-  async exists(boxId: string): Promise<{ id: string; running: boolean; isolated: boolean } | null> {
+  async exists(boxId: string): Promise<{ id: string; running: boolean; isolated: boolean; outdated: boolean } | null> {
     try {
       const info = await this.docker.getContainer(this.containerName(boxId)).inspect();
       const nets = Object.keys(info.NetworkSettings?.Networks ?? {});
-      return { id: info.Id, running: Boolean(info.State?.Running), isolated: nets.length === 1 && nets[0] === this.networkName(boxId) };
+      const current = await this.currentImageId();
+      return {
+        id: info.Id,
+        running: Boolean(info.State?.Running),
+        isolated: nets.length === 1 && nets[0] === this.networkName(boxId),
+        outdated: current !== null && info.Image !== current,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Id of the configured box image, or null if it can't be inspected. */
+  private async currentImageId(): Promise<string | null> {
+    try {
+      return (await this.docker.getImage(this.config.boxImage).inspect()).Id;
     } catch {
       return null;
     }

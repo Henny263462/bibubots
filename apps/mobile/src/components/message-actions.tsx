@@ -1,139 +1,150 @@
 import type { Message } from '@bibubots/shared';
-import * as Clipboard from 'expo-clipboard';
-import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeInDown } from 'react-native-reanimated';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api, errorText } from '@/lib/session';
-import { removeMessage, showToast } from '@/lib/store';
-import { motion, radius, space, useColors } from '@/lib/theme';
+import { haptic } from '@/lib/haptics';
+import { motion, useColors, useScheme } from '@/lib/theme';
 
-import { Icon, type IconName } from './icon';
-import { Pop, toggleReaction } from './parts';
+import { Glass } from './glass';
+import { Icon } from './icon';
+import { messageActionSections, type MessageAction } from './message-action-list';
+import { MessageBody, type LiftRect } from './message';
+import { CAPSULE_HEIGHT, CAPSULE_WIDTH, ReactionCapsule } from './reaction-capsule';
 import { Press, Txt } from './ui';
-import { openWorklog, stepCount } from './worklog';
 
-export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '🙏', '✅', '👀'];
+export type ActionTarget = { message: Message; rect: LiftRect };
 
-export function messageText(m: Message): string {
-  return m.parts
-    .filter((p) => p.type === 'text')
-    .map((p) => (p as { text: string }).text)
-    .join('\n\n')
-    .trim();
+const GAP = 8;
+const EDGE = 10;
+const ROW = 46;
+const SECTION_GAP = 8;
+const MENU_WIDTH = 250;
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * iMessage-style long-press: the page dims, a copy of the message lifts out of the list (scale
+ * spring, shifted only as far as needed to fit), a glass reaction capsule appears above it and a
+ * glass action menu below. 160 ms in, 120 ms out; reduce motion = cross-fade only.
+ */
+export function MessageActions({ target, onClose, onReply }: { target: ActionTarget | null; onClose: () => void; onReply: (m: Message) => void }) {
+  if (!target) return null;
+  return <Overlay key={target.message.id} target={target} onClose={onClose} onReply={onReply} />;
 }
 
-export function MessageActions({ message, onClose, onReply }: { message: Message | null; onClose: () => void; onReply: (m: Message) => void }) {
-  const c = useColors();
+function Overlay({ target, onClose, onReply }: { target: ActionTarget; onClose: () => void; onReply: (m: Message) => void }) {
+  const { message, rect } = target;
+  const dark = useScheme() === 'dark';
   const insets = useSafeAreaInsets();
-  if (!message) return null;
-  const text = messageText(message);
+  const { width: W, height: H } = useWindowDimensions();
+  const reduced = useReducedMotion();
+  const mine = message.author.kind === 'user';
+  const p = useSharedValue(0);
+  const closing = useRef(false);
 
-  const actions: { icon: IconName; label: string; danger?: boolean; run: () => void }[] = [
-    {
-      icon: 'reply',
-      label: 'Antworten',
-      run: () => {
-        onReply(message);
-        onClose();
-      },
-    },
-  ];
-  if (text) {
-    actions.unshift({
-      icon: 'copy',
-      label: 'Kopieren',
-      run: () => {
-        void Clipboard.setStringAsync(text);
-        showToast('success', 'Kopiert');
-        onClose();
-      },
-    });
-  }
-  if (message.author.kind === 'bot' && stepCount(message) > 0) {
-    actions.push({
-      icon: 'list',
-      label: 'Arbeitsverlauf anzeigen',
-      run: () => {
-        onClose();
-        // Let the RN modal finish closing before presenting the sheet (iOS can only show one).
-        setTimeout(() => openWorklog(message), 250);
-      },
-    });
-  }
-  actions.push({
-    icon: 'trash',
-    label: 'Löschen',
-    danger: true,
-    run: () => {
+  useEffect(() => {
+    p.set(withTiming(1, { duration: motion.base, easing: motion.ease }));
+  }, [p]);
+
+  const dismiss = (after?: () => void) => {
+    if (closing.current) return;
+    closing.current = true;
+    p.set(withTiming(0, { duration: motion.fast, easing: motion.ease }));
+    setTimeout(() => {
       onClose();
-      Alert.alert('Nachricht löschen?', 'Sie wird für alle in diesem Chat entfernt.', [
-        { text: 'Abbrechen', style: 'cancel' },
-        {
-          text: 'Löschen',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await api().call('DELETE /api/messages/:id', { params: { id: message.id } });
-              removeMessage(message.conversationId, message.id);
-            } catch (e) {
-              showToast('error', errorText(e));
-            }
-          },
-        },
-      ]);
-    },
-  });
+      after?.();
+    }, motion.fast);
+  };
+
+  const sections = messageActionSections(message, { reply: () => onReply(message) });
+  const rows = sections.reduce((n, s) => n + s.length, 0);
+  const menuH = rows * ROW + (sections.length - 1) * SECTION_GAP;
+
+  // Vertical fit: capsule above, menu below; shift the group only as far as needed, clip very tall bubbles.
+  const top = insets.top + EDGE;
+  const bottom = H - insets.bottom - EDGE;
+  const bubbleH = Math.min(rect.h, Math.max(72, bottom - top - CAPSULE_HEIGHT - menuH - 2 * GAP));
+  let shift = 0;
+  const capTop = rect.y - GAP - CAPSULE_HEIGHT;
+  if (capTop < top) shift = top - capTop;
+  const end = rect.y + shift + bubbleH + GAP + menuH;
+  if (end > bottom) shift -= end - bottom;
+  const y = rect.y + shift;
+
+  // Horizontal: hug the bubble's outer edge (right for own messages, left for bots).
+  const anchorX = (w: number) => clamp(mine ? rect.x + rect.w - w : rect.x, EDGE, W - EDGE - w);
+  const capW = Math.min(CAPSULE_WIDTH, W - 2 * EDGE);
+  const side = mine ? 'right' : 'left';
+
+  const backdrop = useAnimatedStyle(() => ({ opacity: p.get() }));
+  const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -shift * (1 - p.get()) }, { scale: reduced ? 1 : interpolate(p.get(), [0, 1], [1, 1.03]) }] }));
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Animated.View entering={FadeIn.duration(motion.fast)} style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Schließen" />
+    <Modal transparent visible animationType="none" onRequestClose={() => dismiss()} statusBarTranslucent navigationBarTranslucent>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: dark ? 'rgba(0,0,0,0.62)' : 'rgba(0,0,0,0.22)' }, backdrop]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => dismiss()} accessibilityLabel="Schließen" />
       </Animated.View>
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + space.lg }]} pointerEvents="box-none">
-        <Animated.View entering={FadeInDown.duration(motion.slow).easing(Easing.out(Easing.quad)).withInitialValues({ transform: [{ translateY: 8 }] })} style={{ gap: space.sm }}>
-          {text ? (
-            <View style={[styles.preview, { backgroundColor: c.bg, borderColor: c.line }]}>
-              <Txt numberOfLines={4}>{text}</Txt>
-            </View>
-          ) : null}
-          <View style={[styles.reactionBar, { backgroundColor: c.bg, borderColor: c.line }]}>
-            {QUICK_REACTIONS.map((e) => (
-              <Pop key={e}>
-                <Press
-                  onPress={() => {
-                    void toggleReaction(message, e);
-                    onClose();
-                  }}
-                  style={styles.emoji}
-                  accessibilityLabel={`Mit ${e} reagieren`}>
-                  <Txt style={{ fontSize: 26, lineHeight: 32 }}>{e}</Txt>
-                </Press>
-              </Pop>
-            ))}
-          </View>
-          <View style={[styles.actions, { backgroundColor: c.bg, borderColor: c.line }]}>
-            {actions.map((a, i) => (
-              <Press key={a.label} onPress={a.run} style={[styles.action, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: c.line }]}>
-                <Txt color={a.danger ? c.danger : c.text} style={{ flex: 1 }}>
-                  {a.label}
-                </Txt>
-                <Icon name={a.icon} size={20} color={a.danger ? c.danger : c.text} />
-              </Press>
-            ))}
-          </View>
-        </Animated.View>
-      </View>
+
+      <Animated.View style={[styles.abs, { left: rect.x, top: y, width: rect.w, height: bubbleH, alignItems: mine ? 'flex-end' : 'flex-start', transformOrigin: side }, lift]}>
+        <Pressable onPress={() => dismiss()} accessibilityLabel="Schließen" style={styles.clip}>
+          <MessageBody message={message} maxWidth={rect.w} />
+        </Pressable>
+      </Animated.View>
+
+      <Pop p={p} shift={shift} reduced={reduced} origin={`bottom ${side}`} style={{ left: anchorX(capW), top: y - GAP - CAPSULE_HEIGHT, width: capW }}>
+        <ReactionCapsule message={message} onDone={() => dismiss()} />
+      </Pop>
+
+      <Pop p={p} shift={shift} reduced={reduced} origin={`top ${side}`} style={{ left: anchorX(MENU_WIDTH), top: y + bubbleH + GAP, width: MENU_WIDTH }}>
+        <Glass style={styles.menu} interactive fallbackOpacity={0.98}>
+          {sections.map((items, si) => (
+            <Fragment key={si}>
+              {si > 0 ? <View style={{ height: SECTION_GAP, backgroundColor: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.06)' }} /> : null}
+              {items.map((a, i) => (
+                <ActionRow key={a.id} action={a} separator={i > 0} onPress={() => dismiss(a.run)} />
+              ))}
+            </Fragment>
+          ))}
+        </Glass>
+      </Pop>
     </Modal>
   );
 }
 
+/** Capsule / menu entrance: scales from the bubble's corner and travels with the lifted bubble. */
+function Pop({ p, shift, reduced, origin, style, children }: { p: SharedValue<number>; shift: number; reduced: boolean; origin: string; style: object; children: ReactNode }) {
+  const a = useAnimatedStyle(() => ({
+    opacity: p.get(),
+    transform: [{ translateY: -shift * (1 - p.get()) }, { scale: reduced ? 1 : interpolate(p.get(), [0, 1], [0.86, 1]) }],
+  }));
+  return <Animated.View style={[styles.abs, { transformOrigin: origin }, style, a]}>{children}</Animated.View>;
+}
+
+function ActionRow({ action, separator, onPress }: { action: MessageAction; separator: boolean; onPress: () => void }) {
+  const c = useColors();
+  const color = action.destructive ? c.danger : c.text;
+  return (
+    <Press
+      onPress={() => {
+        haptic.select();
+        onPress();
+      }}
+      style={[styles.row, separator && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
+      accessibilityRole="button"
+      accessibilityLabel={action.title}>
+      <Txt color={color} style={{ flex: 1, fontSize: 16 }} numberOfLines={1}>
+        {action.title}
+      </Txt>
+      <Icon name={action.icon} size={19} color={color} />
+    </Press>
+  );
+}
 
 const styles = StyleSheet.create({
-  bottom: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: space.lg },
-  preview: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, padding: space.lg },
-  reactionBar: { flexDirection: 'row', justifyContent: 'space-between', borderRadius: 999, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 10, paddingVertical: 6 },
-  emoji: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  actions: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },
-  action: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, height: 52 },
+  abs: { position: 'absolute' },
+  clip: { flex: 1, overflow: 'hidden', borderRadius: 20 },
+  menu: { borderRadius: 18, overflow: 'hidden', boxShadow: '0px 10px 30px rgba(0,0,0,0.22)' },
+  row: { height: ROW, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16 },
 });

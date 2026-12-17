@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { haptic } from '@/lib/haptics';
 import { api } from '@/lib/session';
@@ -11,6 +11,8 @@ import { previewOf, setDraft, showToast, useApp } from '@/lib/store';
 import { motion, radius, space, useColors } from '@/lib/theme';
 
 import { BotAvatar } from './bot-avatar';
+import { Glass } from './glass';
+import { HarnessLogo } from './harness-logo';
 import { Icon } from './icon';
 import { Press, Txt } from './ui';
 
@@ -40,7 +42,7 @@ function SendButton({ mode, disabled, onPress }: { mode: 'send' | 'stop'; disabl
   const c = useColors();
   const p = useSharedValue(mode === 'stop' ? 1 : 0);
   useEffect(() => {
-    p.set(withTiming(mode === 'stop' ? 1 : 0, { duration: motion.base, easing: Easing.out(Easing.quad) }));
+    p.set(withTiming(mode === 'stop' ? 1 : 0, { duration: motion.base, easing: motion.ease }));
   }, [mode, p]);
   const arrow = useAnimatedStyle(() => ({ opacity: 1 - p.get(), transform: [{ scale: 1 - 0.4 * p.get() }, { rotate: `${p.get() * 90}deg` }] }));
   const square = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ scale: 0.6 + 0.4 * p.get() }] }));
@@ -81,6 +83,7 @@ export function Composer({
   onSend,
   onStop,
   modelLabel,
+  modelHarness,
   onModelPress,
   placeholder,
 }: {
@@ -95,6 +98,8 @@ export function Composer({
   onSend: (p: SendPayload) => Promise<boolean>;
   onStop: () => void;
   modelLabel?: string;
+  /** Harness id of the model chip (provider logo). */
+  modelHarness?: string;
   onModelPress?: () => void;
   placeholder: string;
 }) {
@@ -197,9 +202,9 @@ export function Composer({
   const replyAuthor = replyTo ? (replyTo.author.kind === 'user' ? 'Du' : (allBots[replyTo.author.id ?? '']?.name ?? 'Bot')) : '';
 
   return (
-    <Animated.View layout={LinearTransition.duration(motion.base)} style={styles.wrap}>
+    <Animated.View layout={LinearTransition.duration(motion.base).easing(motion.ease)} style={styles.wrap}>
       {mention ? (
-        <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)} style={[styles.popover, { backgroundColor: c.bg, borderColor: c.line }]}>
+        <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} exiting={FadeOut.duration(motion.fast).easing(motion.ease)} style={[styles.popover, { backgroundColor: c.bg, borderColor: c.line }]}>
           {mention.list.map((b, i) => (
             <Press key={b.id} onPress={() => pickMention(b)} style={[styles.mentionRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
               <BotAvatar appearance={b.appearance} size={28} animated={false} />
@@ -213,7 +218,7 @@ export function Composer({
       ) : null}
 
       {replyTo ? (
-        <Animated.View entering={FadeIn.duration(motion.fast)} style={[styles.reply, { backgroundColor: c.surface, borderLeftColor: c.text }]}>
+        <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} style={[styles.reply, { backgroundColor: c.surface, borderLeftColor: c.text }]}>
           <View style={{ flex: 1 }}>
             <Txt variant="tiny" weight="600">
               Antwort an {replyAuthor}
@@ -231,7 +236,7 @@ export function Composer({
       {files.length ? (
         <Animated.ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 2 }} style={{ marginBottom: 8, flexGrow: 0 }}>
           {files.map((f) => (
-            <Animated.View key={f.key} entering={FadeIn.duration(motion.fast)} style={[styles.fileChip, { backgroundColor: c.surface, borderColor: f.status === 'error' ? c.danger : c.line }]}>
+            <Animated.View key={f.key} entering={FadeIn.duration(motion.fast).easing(motion.ease)} style={[styles.fileChip, { backgroundColor: c.surface, borderColor: f.status === 'error' ? c.danger : c.line }]}>
               <Icon name={f.type.startsWith('image/') ? 'image' : 'file'} size={16} color={c.text} />
               <View style={{ maxWidth: 140, gap: 3 }}>
                 <Txt variant="small" numberOfLines={1}>
@@ -248,7 +253,7 @@ export function Composer({
       ) : null}
 
       {tray ? (
-        <Animated.View entering={FadeIn.duration(motion.fast)} style={styles.tray}>
+        <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} style={styles.tray}>
           <Press onPress={() => void pickImage()} style={[styles.trayBtn, { backgroundColor: c.surface, borderColor: c.line }]}>
             <Icon name="image" size={18} color={c.text} />
             <Txt variant="small" weight="600">
@@ -265,14 +270,14 @@ export function Composer({
       ) : null}
 
       {running && canSend ? (
-        <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)} style={styles.hint}>
+        <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} exiting={FadeOut.duration(motion.fast).easing(motion.ease)} style={styles.hint}>
           <Txt variant="tiny" muted>
             {steer ? 'Wird an die laufende Antwort angehängt' : 'Wird nach der laufenden Antwort beantwortet'}
           </Txt>
         </Animated.View>
       ) : null}
 
-      <View style={[styles.pill, { backgroundColor: c.surface, borderColor: c.line }]}>
+      <Glass style={styles.pill} interactive>
         <TextInput
           ref={inputRef}
           value={text}
@@ -298,6 +303,7 @@ export function Composer({
           </Press>
           {modelLabel ? (
             <Press onPress={onModelPress} style={[styles.modelChip, { borderColor: c.line }]} accessibilityLabel={`Modell: ${modelLabel}`}>
+              <HarnessLogo harnessId={modelHarness} size={14} />
               <Txt variant="small" weight="500" numberOfLines={1} style={{ maxWidth: 180 }}>
                 {modelLabel}
               </Txt>
@@ -306,24 +312,24 @@ export function Composer({
           ) : null}
           <View style={{ flex: 1 }} />
           {running && canSend ? (
-            <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)}>
+            <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} exiting={FadeOut.duration(motion.fast).easing(motion.ease)}>
               <SendButton mode="send" disabled={false} onPress={() => void send()} />
             </Animated.View>
           ) : null}
           <SendButton mode={running ? 'stop' : 'send'} disabled={!canSend} onPress={running ? onStop : () => void send()} />
         </View>
-      </View>
+      </Glass>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space.md, paddingTop: space.sm },
-  pill: { borderRadius: radius.composer, borderWidth: StyleSheet.hairlineWidth * 2, paddingTop: 10, paddingHorizontal: 8, paddingBottom: 8 },
+  pill: { borderRadius: radius.composer, paddingTop: 10, paddingHorizontal: 8, paddingBottom: 8, overflow: 'hidden' },
   input: { fontSize: 16, lineHeight: 22, minHeight: 26, maxHeight: 22 * 6 + 8, paddingHorizontal: 8, paddingTop: 2, paddingBottom: 6, textAlignVertical: 'top' },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   round: { width: 36, height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
-  modelChip: { height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  modelChip: { height: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
   send: { width: 36, height: 36, borderRadius: 18, overflow: 'hidden' },
   center: { alignItems: 'center', justifyContent: 'center' },
   reply: { flexDirection: 'row', alignItems: 'center', gap: 8, borderLeftWidth: 3, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 8 },

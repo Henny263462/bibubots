@@ -17,7 +17,8 @@ import Svg, { Circle, ClipPath, Defs, Ellipse, G, Path, Rect, Text as SvgText } 
 
 import { useColors } from '@/lib/theme';
 
-const VIEWBOX = '0 0 100 100';
+const BLEED = 0.12;
+const BLEED_VIEWBOX = `${-BLEED * 100} ${-BLEED * 100} ${100 + 2 * BLEED * 100} ${100 + 2 * BLEED * 100}`;
 const ease = Easing.inOut(Easing.quad);
 const rand = (a: number, b: number) => Math.round(a + Math.random() * (b - a));
 
@@ -152,8 +153,11 @@ export const BotAvatar = memo(function BotAvatar({ appearance, state = 'idle', s
     return { body, pattern, eyes, still, moving, eyeAnim, bodyAnim, eyeOrigin: centerOf(eyes) };
   }, [r]);
 
+  // The canvas bleeds 12 % past the box so accessories at the edge (crown tips, antenna ball) and
+  // animated parts are never cut by the SVG viewport; the drawing keeps its size and position.
+  const bleed = size * BLEED;
   const svg = (children: ReactNode) => (
-    <Svg width={size} height={size} viewBox={VIEWBOX} style={StyleSheet.absoluteFill}>
+    <Svg width={size + 2 * bleed} height={size + 2 * bleed} viewBox={BLEED_VIEWBOX} style={{ position: 'absolute', left: -bleed, top: -bleed }}>
       {children}
     </Svg>
   );

@@ -7,6 +7,8 @@ import { useEffect, useMemo } from 'react';
 import { Appearance, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ActionSheetHost } from '@/components/action-sheet';
+import { ModelSheetHost } from '@/components/model-sheet';
 import { ToastHost } from '@/components/toast-host';
 import { configureNotifications, listenToNotifications, registerPush, setAppBadge } from '@/lib/push';
 import { queryClient } from '@/lib/query';
@@ -63,6 +65,8 @@ export default function RootLayout() {
                   <Stack.Screen name="group/[id]" />
                   <Stack.Screen name="task/[id]" />
                   <Stack.Screen name="archived" />
+                  <Stack.Screen name="bot/area" />
+                  <Stack.Screen name="bot/instructions" options={{ presentation: 'fullScreenModal' }} />
                   <Stack.Screen name="worklog" options={{ presentation: 'modal' }} />
                   <Stack.Screen name="harness-login" options={{ presentation: 'modal' }} />
                 </Stack.Protected>
@@ -72,6 +76,8 @@ export default function RootLayout() {
               </Stack>
             </>
           )}
+          <ActionSheetHost />
+          <ModelSheetHost />
           <ToastHost />
         </ThemeProvider>
       </QueryClientProvider>

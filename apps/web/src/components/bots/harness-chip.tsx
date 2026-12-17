@@ -2,7 +2,7 @@
 
 import type { Bot, Effort, ModelInfo, RouteBody } from "@bibubots/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Cpu } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dropdown,
@@ -13,6 +13,7 @@ import {
   DropdownSeparator,
   DropdownTrigger,
 } from "@/components/ui/menu";
+import { HarnessLogo } from "@/components/bots/harness-logo";
 import { api } from "@/lib/api";
 import { EFFORT_LABEL } from "@/lib/labels";
 import { qk, useModels, useUpdateBot } from "@/lib/queries";
@@ -62,7 +63,7 @@ export function HarnessChip({ bot, className }: { bot: Bot; className?: string }
             className,
           )}
         >
-          <Cpu className="size-3.5 shrink-0" />
+          <HarnessLogo harnessId={bot.harness} size={14} />
           <span className="truncate">
             {hLabel} · {modelLabel(models.data, bot.model)}
             {bot.effort ? ` · ${EFFORT_LABEL[bot.effort]}` : ""}
@@ -77,6 +78,7 @@ export function HarnessChip({ bot, className }: { bot: Bot; className?: string }
             const auth = harnessAuth[h.id];
             return (
               <DropdownRadioItem key={h.id} value={h.id}>
+                <HarnessLogo harnessId={h.id} size={16} />
                 <span className="flex-1 truncate">{h.label}</span>
                 {auth && auth.status !== "ready" ? <span className="text-[11px] text-muted">nicht verbunden</span> : null}
               </DropdownRadioItem>

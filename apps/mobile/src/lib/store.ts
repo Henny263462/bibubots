@@ -3,90 +3,20 @@ import type {
   Bootstrap,
   Bot,
   Conversation,
-  HarnessAuthState,
   Message,
-  PublicInstance,
   Routine,
-  Screen,
   ServerEvent,
   Task,
-  User,
   UserSettings,
 } from '@bibubots/shared';
 import type { SocketState } from '@bibubots/api-client';
-import { create } from 'zustand';
+import { clearActivity, setActivity, touchActivity } from './activity';
+import { getApp as get, initial, setApp as set, type AppState, type Toast } from './app-state';
+import { previewOf } from './store-derived';
 
-export type Activity = 'thinking' | 'working';
-
-export interface LoginState {
-  loginId: string;
-  harness: string;
-  text: string;
-  url?: string;
-  code?: string;
-  needsInput: boolean;
-  done: boolean;
-  ok?: boolean;
-  detail?: string;
-}
-
-export interface Toast {
-  id: number;
-  level: 'info' | 'success' | 'warning' | 'error';
-  text: string;
-}
-
-export interface AppState {
-  ready: boolean;
-  user: User | null;
-  settings: UserSettings | null;
-  instance: PublicInstance | null;
-  bots: Record<string, Bot>;
-  conversations: Record<string, Conversation>;
-  /** Chat messages per conversation, ascending by time. Task transcript messages live in `taskMessages`. */
-  messages: Record<string, Message[]>;
-  history: Record<string, { loaded: boolean; hasMore: boolean }>;
-  taskMessages: Record<string, Message[]>;
-  tasks: Record<string, Task>;
-  approvals: Record<string, Approval>;
-  routines: Record<string, Routine>;
-  screens: Record<string, Screen>;
-  harnessAuth: HarnessAuthState[];
-  logins: Record<string, LoginState>;
-  /** conversationId → botId → activity */
-  activity: Record<string, Record<string, Activity>>;
-  socket: SocketState;
-  toast: Toast | null;
-  drafts: Record<string, string>;
-  focused: string | null;
-}
-
-const initial: AppState = {
-  ready: false,
-  user: null,
-  settings: null,
-  instance: null,
-  bots: {},
-  conversations: {},
-  messages: {},
-  history: {},
-  taskMessages: {},
-  tasks: {},
-  approvals: {},
-  routines: {},
-  screens: {},
-  harnessAuth: [],
-  logins: {},
-  activity: {},
-  socket: 'closed',
-  toast: null,
-  drafts: {},
-  focused: null,
-};
-
-export const useApp = create<AppState>(() => ({ ...initial }));
-const set = useApp.setState;
-const get = useApp.getState;
+export * from './activity';
+export * from './app-state';
+export * from './store-derived';
 
 export function resetApp() {
   set({ ...initial }, true);
@@ -261,6 +191,7 @@ export function applyEvent(ev: ServerEvent) {
       return;
     case 'message.delta':
       mapMessage(ev.conversationId, ev.messageId, (m) => {
+        if (m.author.kind === 'bot' && m.author.id) touchActivity(ev.conversationId, m.author.id);
         const parts = [...m.parts];
         const existing = parts[ev.partIndex];
         if (existing && existing.type === ev.partType) parts[ev.partIndex] = { ...existing, text: existing.text + ev.text };
@@ -351,7 +282,9 @@ export function applyEvent(ev: ServerEvent) {
     }
     case 'bot.activity': {
       if (ev.activity === 'idle') clearActivity(ev.conversationId, ev.botId);
-      else set({ activity: { ...s.activity, [ev.conversationId]: { ...s.activity[ev.conversationId], [ev.botId]: ev.activity } } });
+      else {
+        setActivity(ev.conversationId, ev.botId, ev.activity);
+      }
       return;
     }
     case 'toast':
@@ -360,57 +293,7 @@ export function applyEvent(ev: ServerEvent) {
   }
 }
 
-function clearActivity(conversationId: string, botId: string) {
-  const s = get();
-  const cur = s.activity[conversationId];
-  if (!cur || !(botId in cur)) return;
-  const { [botId]: _x, ...rest } = cur;
-  set({ activity: { ...s.activity, [conversationId]: rest } });
-}
-
 export function setSocketState(socket: SocketState) {
   set({ socket });
 }
 
-// ---------- derived helpers ----------
-
-export function previewOf(msg: Message, bots: Record<string, Bot>): string | null {
-  const prefix = msg.author.kind === 'user' ? 'Du: ' : '';
-  for (const p of msg.parts) {
-    if (p.type === 'text' && p.text.trim()) return prefix + p.text.trim().replace(/\s+/g, ' ').slice(0, 140);
-  }
-  for (const p of msg.parts) {
-    switch (p.type) {
-      case 'attachment':
-        return `${prefix}📎 ${p.name}`;
-      case 'task':
-        return 'Auftrag gestartet';
-      case 'approval':
-        return 'Freigabe angefragt';
-      case 'notice':
-        return p.text;
-      case 'tool':
-        return `${bots[msg.author.id ?? '']?.name ?? 'Bot'} arbeitet …`;
-      default:
-        break;
-    }
-  }
-  return null;
-}
-
-export const selectPendingApprovals = (s: AppState) =>
-  Object.values(s.approvals)
-    .filter((a) => a.status === 'pending')
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-
-export const selectPendingCount = (s: AppState) => {
-  let n = 0;
-  for (const a of Object.values(s.approvals)) if (a.status === 'pending') n++;
-  return n;
-};
-
-export const selectUnreadTotal = (s: AppState) => {
-  let n = 0;
-  for (const c of Object.values(s.conversations)) n += c.unread;
-  return n;
-};

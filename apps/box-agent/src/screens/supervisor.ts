@@ -8,6 +8,8 @@ export interface ProcSpec {
   env: Record<string, string>;
   /** Runs before every (re)start, e.g. to clean stale lock files. */
   beforeStart?: () => Promise<void>;
+  /** Own process group; stop() signals the whole group (desktop sessions with many children). */
+  group?: boolean;
 }
 
 /**
@@ -40,7 +42,7 @@ export class Supervised {
       log.warn("beforeStart failed", { proc: this.spec.name, error: errMsg(e) });
     }
     this.startedAt = Date.now();
-    const child = spawn(this.spec.file, this.spec.args, { env: this.spec.env, stdio: ["ignore", "ignore", "pipe"], detached: false });
+    const child = spawn(this.spec.file, this.spec.args, { env: this.spec.env, stdio: ["ignore", "ignore", "pipe"], detached: !!this.spec.group });
     this.child = child;
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (d: string) => log.debug("proc stderr", { proc: this.spec.name, data: d.slice(0, 300) }));
@@ -63,14 +65,26 @@ export class Supervised {
     if (!child || child.exitCode !== null) return;
     await new Promise<void>((resolve) => {
       const t = setTimeout(() => {
-        child.kill("SIGKILL");
+        this.signal(child, "SIGKILL");
         resolve();
       }, 3000);
       child.once("exit", () => {
         clearTimeout(t);
         resolve();
       });
-      child.kill("SIGTERM");
+      this.signal(child, "SIGTERM");
     });
+  }
+
+  private signal(child: ChildProcess, sig: NodeJS.Signals): void {
+    if (this.spec.group && child.pid) {
+      try {
+        process.kill(-child.pid, sig);
+        return;
+      } catch {
+        // group gone, fall back to the child
+      }
+    }
+    child.kill(sig);
   }
 }

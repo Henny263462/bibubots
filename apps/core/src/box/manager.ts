@@ -96,7 +96,9 @@ export class BoxManager {
     try {
       await docker.ensureNetwork(box.id);
       const existing = await docker.exists(box.id);
-      if (existing && existing.isolated && box.tokenHash) {
+      // A newer box image replaces the container on the next start (the home volume stays).
+      if (existing?.outdated) log.info(`box ${box.id}: new image, recreating container`);
+      if (existing && existing.isolated && box.tokenHash && !existing.outdated) {
         if (!existing.running) await docker.start(box.id);
         await this.setStatus(box.id, "starting");
         return;

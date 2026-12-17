@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { Button, Header, Row, Section, Segmented, ToggleRow, Txt } from '@/components/ui';
+import { HarnessLogo } from '@/components/harness-logo';
 import { Icon } from '@/components/icon';
 import { haptic } from '@/lib/haptics';
 import { qk } from '@/lib/query';
@@ -77,6 +78,7 @@ export default function SettingsScreen() {
         text: 'Abmelden',
         style: 'destructive',
         onPress: async () => {
+          haptic.warn();
           try {
             await api().call('POST /api/harness/:id/logout', { params: { id } });
             void harness.refetch();
@@ -101,7 +103,10 @@ export default function SettingsScreen() {
     if (!on) return void run();
     Alert.alert('Not-Aus einschalten?', 'Alle laufenden Runden und Aufträge deiner Bots werden sofort gestoppt. Bots nehmen keine neue Arbeit an, bis du den Not-Aus wieder ausschaltest.', [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Alle stoppen', style: 'destructive', onPress: () => void run() },
+      { text: 'Alle stoppen', style: 'destructive', onPress: () => {
+          haptic.warn();
+          void run();
+        } },
     ]);
   }
 
@@ -115,7 +120,7 @@ export default function SettingsScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header large title="Einstellungen" />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm }}>
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, paddingBottom: space.xl }} contentInsetAdjustmentBehavior="automatic">
         <Section title="Konto">
           <Row first title={user?.name ?? '–'} subtitle={user ? `${user.email}${user.role === 'admin' ? ' · Admin' : ''}` : undefined} />
         </Section>
@@ -162,7 +167,12 @@ export default function SettingsScreen() {
                 first={i === 0}
                 title={h.label}
                 subtitle={[a ? AUTH_LABEL[a.status] : 'Unbekannt', a?.account, a?.method === 'api_key' ? 'API-Key' : undefined].filter(Boolean).join(' · ')}
-                left={<View style={[styles.dot, { backgroundColor: dot }]} />}
+                left={
+                  <View style={styles.logo}>
+                    <HarnessLogo harnessId={h.id} size={22} keepSpace />
+                    <View style={[styles.dot, styles.logoDot, { backgroundColor: dot, borderColor: c.bg }]} />
+                  </View>
+                }
                 right={
                   ready ? (
                     <Button title="Abmelden" kind="ghost" small onPress={() => logoutHarness(h.id, h.label)} />
@@ -203,7 +213,10 @@ export default function SettingsScreen() {
             onPress={() =>
               Alert.alert('Abmelden?', undefined, [
                 { text: 'Abbrechen', style: 'cancel' },
-                { text: 'Abmelden', style: 'destructive', onPress: () => void signOut() },
+                { text: 'Abmelden', style: 'destructive', onPress: () => {
+                  haptic.warn();
+                  void signOut();
+                } },
               ])
             }
           />
@@ -219,4 +232,6 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
+  logo: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
+  logoDot: { position: 'absolute', right: -3, bottom: -3, borderWidth: 2, width: 12, height: 12, borderRadius: 6 },
 });

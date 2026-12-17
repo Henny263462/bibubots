@@ -110,6 +110,7 @@ export class ChatService {
       lastMessagePreview: row.lastMessagePreview,
       unread: Number(unread?.n ?? 0),
       archived: row.archivedAt !== null,
+      pinnedAt: iso(row.pinnedAt),
       createdAt: row.createdAt.toISOString(),
     };
   }

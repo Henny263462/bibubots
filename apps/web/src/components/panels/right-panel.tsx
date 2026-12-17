@@ -1,107 +1,113 @@
 "use client";
 
-import { Brain, CalendarClock, ChevronLeft, ListTodo, Monitor, Sparkles, UserRound, X } from "lucide-react";
-import { motion } from "motion/react";
-import { useEffect } from "react";
-import { BotAvatar } from "@/components/bots/bot-avatar";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useId, useState } from "react";
 import { Sheet } from "@/components/ui/dialog";
-import { IconButton } from "@/components/ui/icon-button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/lib/use-now";
-import { PANEL_INLINE_QUERY, useApp, type PanelTab } from "@/store/app";
+import { PANEL_INLINE_QUERY, useApp } from "@/store/app";
 import { GroupTab } from "./group-tab";
 import { MemoryTab } from "./memory-tab";
-import { ProfileTab } from "./profile-tab";
+import { BOT_TABS, PanelNav, type BotTab } from "./panel-nav";
+import { BotHeader, GroupHeader } from "./panel-header";
+import { ProfileTab } from "./profile/profile-tab";
 import { RoutinesTab } from "./routines-tab";
 import { ScreenTab } from "./screen-tab";
 import { SkillsTab } from "./skills-tab";
 import { TasksTab } from "./tasks-tab";
 
 const PANEL_W = 380;
+const TAB_EASE = [0.22, 1, 0.36, 1] as const;
 
-function BotTabs({ botId }: { botId: string }) {
-  const tab = useApp((s) => s.panelTab);
-  const setPanel = useApp((s) => s.setPanel);
+function TabContent({ tab, botId }: { tab: BotTab; botId: string }) {
   const bot = useApp((s) => s.bots[botId]);
-  if (!bot) return <div className="p-6 text-[13px] text-muted">Bot nicht gefunden.</div>;
-  const value = tab === "group" ? "profile" : tab;
+  if (!bot) return null;
+  switch (tab) {
+    case "profile":
+      return <ProfileTab bot={bot} />;
+    case "screen":
+      return <ScreenTab botId={bot.id} />;
+    case "tasks":
+      return <TasksTab botId={bot.id} />;
+    case "memory":
+      return <MemoryTab botId={bot.id} />;
+    case "routines":
+      return <RoutinesTab botId={bot.id} />;
+    case "skills":
+      return <SkillsTab botId={bot.id} />;
+  }
+}
+
+/** Icon nav + crossfading tab content (slides a few px in the direction of travel). */
+function BotTabs({ botId }: { botId: string }) {
+  const id = useId();
+  const panelTab = useApp((s) => s.panelTab);
+  const setPanel = useApp((s) => s.setPanel);
+  const exists = useApp((s) => !!s.bots[botId]);
+  const tab: BotTab = panelTab === "group" ? "profile" : panelTab;
+  const index = BOT_TABS.findIndex((t) => t.id === tab);
+  // Direction of travel, derived during render (no effect, no ref).
+  const [nav, setNav] = useState({ index, dir: 0 });
+  if (nav.index !== index) setNav({ index, dir: index > nav.index ? 1 : -1 });
+  const dir = nav.index !== index ? (index > nav.index ? 1 : -1) : nav.dir;
+
+  if (!exists) return <div className="p-6 text-[13px] text-muted">Bot nicht gefunden.</div>;
   return (
-    <Tabs value={value} onValueChange={(v) => setPanel({ panelTab: v as PanelTab })} className="flex min-h-0 flex-1 flex-col">
-      <TabsList className="shrink-0 px-3 pt-2 pb-2">
-        <TabsTrigger value="profile">
-          <UserRound /> Profil
-        </TabsTrigger>
-        <TabsTrigger value="screen">
-          <Monitor /> Bildschirm
-        </TabsTrigger>
-        <TabsTrigger value="tasks">
-          <ListTodo /> Aufträge
-        </TabsTrigger>
-        <TabsTrigger value="memory">
-          <Brain /> Gedächtnis
-        </TabsTrigger>
-        <TabsTrigger value="routines">
-          <CalendarClock /> Routinen
-        </TabsTrigger>
-        <TabsTrigger value="skills">
-          <Sparkles /> Skills
-        </TabsTrigger>
-      </TabsList>
-      <div className="min-h-0 flex-1">
-        <TabsContent value="profile" className="h-full">
-          <ProfileTab bot={bot} />
-        </TabsContent>
-        <TabsContent value="screen" className="h-full">
-          <ScreenTab botId={bot.id} />
-        </TabsContent>
-        <TabsContent value="tasks" className="h-full">
-          <TasksTab botId={bot.id} />
-        </TabsContent>
-        <TabsContent value="memory" className="h-full">
-          <MemoryTab botId={bot.id} />
-        </TabsContent>
-        <TabsContent value="routines" className="h-full">
-          <RoutinesTab botId={bot.id} />
-        </TabsContent>
-        <TabsContent value="skills" className="h-full">
-          <SkillsTab botId={bot.id} />
-        </TabsContent>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 border-b border-border px-4 pb-3">
+        <PanelNav value={tab} idPrefix={id} onChange={(t) => setPanel({ panelTab: t })} />
       </div>
-    </Tabs>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <AnimatePresence initial={false} custom={dir}>
+          <motion.div
+            key={tab}
+            id={`${id}-panel`}
+            role="tabpanel"
+            aria-labelledby={`${id}-tab-${tab}`}
+            custom={dir}
+            variants={{
+              enter: (d: number) => ({ opacity: 0, x: d * 12 }),
+              center: { opacity: 1, x: 0 },
+              exit: (d: number) => ({ opacity: 0, x: d * -12 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.16, ease: TAB_EASE }}
+            className="absolute inset-0"
+          >
+            <TabContent tab={tab} botId={botId} />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
   );
 }
 
-function PanelBody({ conversationId, onClose, showClose }: { conversationId: string; onClose: () => void; showClose: boolean }) {
+function PanelBody({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
   const conv = useApp((s) => s.conversations[conversationId]);
   const panelBotId = useApp((s) => s.panelBotId);
   const panelTab = useApp((s) => s.panelTab);
   const setPanel = useApp((s) => s.setPanel);
-
-  const isGroup = conv?.kind === "group";
-  const botId = isGroup ? panelBotId : (conv?.botId ?? null);
-  const botName = useApp((s) => (botId ? s.bots[botId]?.name : undefined));
   if (!conv) return null;
+
+  const isGroup = conv.kind === "group";
+  const botId = isGroup ? panelBotId : (conv.botId ?? null);
+  const memberIds = conv.members.filter((m) => m.kind === "bot").map((m) => m.id);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border pr-2 pl-3">
-        {isGroup && botId ? (
-          <IconButton label="Zurück zur Gruppe" size="sm" onClick={() => setPanel({ panelBotId: null, panelTab: "group" })}>
-            <ChevronLeft />
-          </IconButton>
-        ) : null}
-        {botId ? <BotAvatar botId={botId} size={26} /> : null}
-        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{botId ? botName : "Gruppe"}</span>
-        {showClose ? (
-          <IconButton label="Schließen" size="sm" onClick={onClose}>
-            <X />
-          </IconButton>
-        ) : null}
-      </div>
       {botId ? (
-        <BotTabs key={botId} botId={botId} />
+        <>
+          <BotHeader botId={botId} onClose={onClose} onBack={isGroup ? () => setPanel({ panelBotId: null, panelTab: "group" }) : undefined} />
+          <BotTabs key={botId} botId={botId} />
+        </>
       ) : isGroup ? (
-        <GroupTab conversation={conv} onOpenBot={(id) => setPanel({ panelBotId: id, panelTab: panelTab === "group" ? "profile" : panelTab })} />
+        <>
+          <GroupHeader title={conv.title} botIds={memberIds} onClose={onClose} />
+          <div className="min-h-0 flex-1 border-t border-border">
+            <GroupTab conversation={conv} onOpenBot={(id) => setPanel({ panelBotId: id, panelTab: panelTab === "group" ? "profile" : panelTab })} />
+          </div>
+        </>
       ) : null}
     </div>
   );
@@ -122,7 +128,7 @@ export function RightPanel({ conversationId }: { conversationId: string }) {
   if (!inline) {
     return (
       <Sheet open={sheetOpen} onOpenChange={(v) => setPanel({ sheetOpen: v })} title="Details" className="w-[min(420px,calc(100vw-16px))] [&>div:first-child]:hidden">
-        <PanelBody conversationId={conversationId} onClose={() => setPanel({ sheetOpen: false })} showClose />
+        <PanelBody conversationId={conversationId} onClose={() => setPanel({ sheetOpen: false })} />
       </Sheet>
     );
   }
@@ -136,7 +142,7 @@ export function RightPanel({ conversationId }: { conversationId: string }) {
       style={{ borderLeftWidth: open ? 1 : 0 }}
     >
       <div className="h-full" style={{ width: PANEL_W }}>
-        <PanelBody conversationId={conversationId} onClose={() => setPanel({ panelOpen: false })} showClose />
+        <PanelBody conversationId={conversationId} onClose={() => setPanel({ panelOpen: false })} />
       </div>
     </motion.aside>
   );

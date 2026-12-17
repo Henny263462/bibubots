@@ -2,7 +2,9 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Core } from "./core.js";
 import { registerApiRoutes } from "./routes/api.js";
+import { registerBoxSpaceRoutes } from "./routes/box-space.js";
 import { registerFileRoutes } from "./routes/files.js";
+import { registerStorageRoutes } from "./routes/storage.js";
 import type { AppEnv } from "./routes/helpers.js";
 import { registerWsRoutes } from "./routes/ws.js";
 import { errorMessage, HttpError, logger } from "./util.js";
@@ -37,6 +39,9 @@ export function createApp(core: Core) {
   registerWsRoutes(app, core);
   registerFileRoutes(app, core);
   registerApiRoutes(app, core);
+  // Box page: files, desktop, terminals of the person's own box.
+  registerBoxSpaceRoutes(app, core);
+  registerStorageRoutes(app, core);
 
   app.all("/mcp", (c) => core.gateway.handle(c.req.raw));
   app.all("/mcp/*", (c) => core.gateway.handle(c.req.raw));

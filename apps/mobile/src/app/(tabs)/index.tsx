@@ -4,8 +4,7 @@ import { RefreshControl, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { BotAvatar } from '@/components/bot-avatar';
-import { openChatMenu } from '@/components/chat-menu';
-import { ChatRow } from '@/components/chat-row';
+import { ChatListRow } from '@/components/chat-list-row';
 import { Icon } from '@/components/icon';
 import { Button, Empty, Header, IconButton, Press, Spinner, Txt } from '@/components/ui';
 import { refreshBootstrap } from '@/lib/realtime';
@@ -21,7 +20,14 @@ export default function ChatsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const { list, archived } = useMemo(() => {
-    const all = Object.values(conversations).sort((a, b) => ((b.lastMessageAt ?? b.createdAt) > (a.lastMessageAt ?? a.createdAt) ? 1 : -1));
+    // Pinned chats first (newest pin on top), then by recency.
+    const recent = (x: (typeof conversations)[string]) => x.lastMessageAt ?? x.createdAt;
+    const all = Object.values(conversations).sort((a, b) => {
+      const pa = a.pinnedAt ?? '';
+      const pb = b.pinnedAt ?? '';
+      if (pa !== pb) return pa && pb ? (pb > pa ? 1 : -1) : pa ? -1 : 1;
+      return recent(b) > recent(a) ? 1 : recent(b) < recent(a) ? -1 : 0;
+    });
     return { list: all.filter((x) => !x.archived), archived: all.filter((x) => x.archived).length };
   }, [conversations]);
 
@@ -59,10 +65,11 @@ export default function ChatsScreen() {
         <Animated.FlatList
           data={list}
           keyExtractor={(x) => x.id}
-          itemLayoutAnimation={LinearTransition.duration(motion.base)}
-          renderItem={({ item }) => <ChatRow conversation={item} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })} onLongPress={() => openChatMenu(item)} />}
+          itemLayoutAnimation={LinearTransition.duration(motion.base).easing(motion.ease)}
+          renderItem={({ item }) => <ChatListRow conversation={item} />}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.muted} colors={[c.text]} progressBackgroundColor={c.surface} />}
           contentContainerStyle={{ paddingBottom: space.xl, flexGrow: 1 }}
+          contentInsetAdjustmentBehavior="automatic"
           ListEmptyComponent={
             archived ? undefined : (
               <Empty title="Noch keine Bots" text="Erstelle deinen ersten Bot, zum Beispiel für dein Postfach.">

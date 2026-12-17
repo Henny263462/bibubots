@@ -85,6 +85,27 @@ export const verifications = pgTable("verifications", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+/** Passkeys (WebAuthn) of the @better-auth/passkey plugin. */
+export const passkeys = pgTable(
+  "passkeys",
+  {
+    id: text("id").primaryKey(),
+    name: text("name"),
+    publicKey: text("public_key").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    credentialID: text("credential_id").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: boolean("backed_up").notNull(),
+    transports: text("transports"),
+    createdAt: ts("created_at").defaultNow(),
+    aaguid: text("aaguid"),
+  },
+  (t) => [index("passkeys_user_idx").on(t.userId), index("passkeys_credential_idx").on(t.credentialID)],
+);
+
 const userRef = () =>
   text("user_id")
     .notNull()
@@ -153,6 +174,8 @@ export const conversations = pgTable(
     createdAt: createdAt(),
     /** Archived by the person (still listed; clients filter). */
     archivedAt: ts("archived_at"),
+    /** Pinned to the top of the chat list. */
+    pinnedAt: ts("pinned_at"),
     /** Deleted: hidden everywhere. */
     deletedAt: ts("deleted_at"),
   },
@@ -475,4 +498,4 @@ export const usage = pgTable(
   (t) => [index("usage_user_idx").on(t.userId, t.createdAt)],
 );
 
-export const authSchema = { users, sessions, accounts, verifications };
+export const authSchema = { users, sessions, accounts, verifications, passkeys };

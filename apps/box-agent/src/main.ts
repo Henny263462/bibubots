@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { BoxRpc, type BoxEvent, type BoxRpcMethod, type BoxRpcResult, type HarnessDef } from "@bibubots/shared";
 import type { z } from "zod";
+import { createBoxSpace } from "./boxspace/handlers.js";
 import { AGENT_VERSION, boxPath, config, IS_LINUX, stateDir } from "./config.js";
 import { CoreConnection } from "./connection.js";
 import { listFiles, readBoxFile, writeBoxFile } from "./files.js";
@@ -14,9 +15,13 @@ import type { HarnessAdapter } from "./harness/types.js";
 import { errMsg, log } from "./log.js";
 import { LoginManager } from "./login/login.js";
 import { ScreenManager } from "./screens/screens.js";
+import { withHarnessPath } from "./harness/install-recipes.js";
+import { storageHandlers, withInstallInfo } from "./storage/handlers.js";
 import { BoxTools } from "./tools/index.js";
 
 const cfg = config();
+// Harness CLIs installed by the user live in the home volume (~/.local/harness/bin, ~/.local/bin).
+process.env.PATH = withHarnessPath(process.env.PATH, cfg.boxHome);
 if (!cfg.boxToken) log.warn("BOX_TOKEN is empty; core will most likely reject the connection");
 
 const claude = new ClaudeAdapter();
@@ -41,6 +46,9 @@ const screens = new ScreenManager((display) => {
   emit({ type: "screen.activity", display });
 });
 const tools = new BoxTools(screens);
+// ---- box page: files browser, desktop session, terminals (boxspace/)
+const boxSpace = createBoxSpace(emit, () => conn?.isReady ?? false);
+const storage = storageHandlers((e) => emit(e));
 
 type Params<M extends BoxRpcMethod> = z.infer<(typeof BoxRpc)[M]["params"]>;
 type Handlers = { [M in BoxRpcMethod]: (p: Params<M>) => Promise<BoxRpcResult<M>> };
@@ -54,14 +62,16 @@ const handlers: Handlers = {
   }),
   "harness.status": async (p) => ({
     states: await Promise.all(
-      p.harnesses.map(async (h) => {
-        if ([...loginHarness.values()].includes(h.id)) return { harness: h.id, status: "logging_in" as const };
-        try {
-          return await adapterFor(h.kind).authStatus(h);
-        } catch (e) {
-          return { harness: h.id, status: "error" as const, detail: errMsg(e) };
-        }
-      }),
+      p.harnesses.map((h) =>
+        withInstallInfo(h, storage.installs, async () => {
+          if ([...loginHarness.values()].includes(h.id)) return { harness: h.id, status: "logging_in" as const };
+          try {
+            return await adapterFor(h.kind).authStatus(h);
+          } catch (e) {
+            return { harness: h.id, status: "error" as const, detail: errMsg(e) };
+          }
+        }),
+      ),
     ),
   }),
   "harness.models": async (p) => ({ models: await adapterFor(p.harness.kind).listModels(p.harness) }),
@@ -97,6 +107,10 @@ const handlers: Handlers = {
     await writeSkills(boxPath(p.cwd), p.skills, { prune: true });
     return { ok: true };
   },
+  // ---- harness installs + storage management (storage/handlers.ts)
+  ...storage.handlers,
+  // ---- box page: files browser, desktop, terminals (boxspace/handlers.ts)
+  ...boxSpace.handlers,
 };
 
 async function handleRequest(method: string, raw: unknown): Promise<unknown> {
@@ -106,7 +120,7 @@ async function handleRequest(method: string, raw: unknown): Promise<unknown> {
   if (!parsed.success) throw new Error(`invalid params for ${method}: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   const handler = handlers[m] as (p: unknown) => Promise<unknown>;
   // Never log params: they can contain login codes, tokens or file contents.
-  log.debug("rpc", { method });
+  if (!boxSpace.quiet.has(method)) log.debug("rpc", { method });
   return handler(parsed.data);
 }
 
@@ -140,6 +154,7 @@ async function main() {
     await runs.shutdown().catch(() => undefined);
     await new Promise((r) => setTimeout(r, 500));
     await screens.shutdown().catch(() => undefined);
+    await boxSpace.shutdown().catch(() => undefined);
     await codex.shutdown().catch(() => undefined);
     conn.stop();
     process.exit(0);

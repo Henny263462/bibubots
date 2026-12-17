@@ -22,7 +22,7 @@ export function resolveLexical(p: string, home: string): string {
 }
 
 /** Resolve symlinks of the longest existing prefix and make sure it stays inside BOX_HOME. */
-async function resolveReal(p: string): Promise<string> {
+export async function resolveReal(p: string): Promise<string> {
   const home = config().boxHome;
   const full = resolveLexical(p, home);
   const realHome = await realpath(home);

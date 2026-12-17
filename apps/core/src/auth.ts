@@ -1,3 +1,4 @@
+import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
@@ -8,11 +9,36 @@ import type { Db } from "./db/index.js";
 import { authSchema, users } from "./db/schema.js";
 import { newId, type IdPrefix } from "./ids.js";
 
-const MODEL_PREFIX: Record<string, IdPrefix> = { user: "usr", users: "usr", session: "ses", sessions: "ses", account: "acc", accounts: "acc", verification: "ver", verifications: "ver" };
+const MODEL_PREFIX: Record<string, IdPrefix> = {
+  user: "usr",
+  users: "usr",
+  session: "ses",
+  sessions: "ses",
+  account: "acc",
+  accounts: "acc",
+  verification: "ver",
+  verifications: "ver",
+  passkey: "pky",
+  passkeys: "pky",
+};
+
+/** WebAuthn relying party: the public app host; every http(s) origin the app is served from may use passkeys. */
+export function passkeyConfig(config: Pick<Config, "appUrl" | "authBaseUrl" | "trustedOrigins">) {
+  const origins = new Set<string>();
+  for (const u of [config.appUrl, config.authBaseUrl, ...config.trustedOrigins]) {
+    try {
+      const url = new URL(u);
+      if (url.protocol === "https:" || url.protocol === "http:") origins.add(url.origin);
+    } catch {
+      // not a URL (e.g. app schemes)
+    }
+  }
+  return { rpID: new URL(config.appUrl).hostname, rpName: "BibuBots", origin: [...origins] };
+}
 
 /**
- * Better Auth: email + password, admin plugin (roles admin|user), bearer plugin (mobile/desktop read
- * `set-auth-token`). Sign-up is only open while there are no users; the first user becomes admin.
+ * Better Auth: email + password, passkeys (WebAuthn), admin plugin (roles admin|user), bearer plugin
+ * (mobile/desktop read `set-auth-token`). Sign-up is only open while there are no users; the first user becomes admin.
  */
 export function createAuth(config: Config, db: Db, hooks: { onUserCreated?: (userId: string) => Promise<void> } = {}) {
   const userCount = async () => {
@@ -51,7 +77,7 @@ export function createAuth(config: Config, db: Db, hooks: { onUserCreated?: (use
         },
       },
     },
-    plugins: [admin({ defaultRole: "user", adminRoles: ["admin"] }), bearer()],
+    plugins: [admin({ defaultRole: "user", adminRoles: ["admin"] }), bearer(), passkey(passkeyConfig(config))],
   });
 }
 

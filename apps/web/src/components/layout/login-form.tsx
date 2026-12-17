@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, KeyRound } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { AvatarSvg } from "@/components/bots/bot-avatar";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth-client";
+import { authClient, passkeyError, passkeysSupported } from "@/lib/auth-client";
 import { api } from "@/lib/api";
 import { getDesktop } from "@/lib/desktop";
 
@@ -38,6 +38,8 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<"idle" | "thinking" | "done" | "error">("idle");
   const [desktop, setDesktop] = useState(false);
+  const [passkeys, setPasskeys] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
 
   useEffect(() => {
     setDesktop(!!getDesktop());
@@ -63,6 +65,41 @@ export function LoginForm() {
     };
   }, []);
 
+  // Conditional UI: saved passkeys show up in the e-mail field's autofill.
+  useEffect(() => {
+    if (mode !== "login" || !passkeysSupported()) return;
+    setPasskeys(true);
+    let active = true;
+    void (async () => {
+      if (!(await PublicKeyCredential.isConditionalMediationAvailable?.())) return;
+      const res = await authClient.signIn.passkey({ autoFill: true });
+      if (active && !res.error) finish();
+    })();
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
+  const finish = () => {
+    setState("done");
+    setTimeout(() => window.location.replace("/"), 260);
+  };
+
+  const signInWithPasskey = async () => {
+    setError(null);
+    setPasskeyBusy(true);
+    setState("thinking");
+    const res = await authClient.signIn.passkey();
+    setPasskeyBusy(false);
+    if (res.error) {
+      const text = passkeyError(res.error);
+      setError(text);
+      setState(text ? "error" : "idle");
+      return;
+    }
+    finish();
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -78,15 +115,14 @@ export function LoginForm() {
       setBusy(false);
       return;
     }
-    setState("done");
-    setTimeout(() => window.location.replace("/"), 260);
+    finish();
   };
 
   const valid = email.includes("@") && password.length >= (mode === "setup" ? 10 : 1) && (mode !== "setup" || name.trim().length > 0);
 
   return (
     <div className="fixed inset-x-0 bottom-0 top-[var(--titlebar-h)] flex items-center justify-center overflow-y-auto px-5 py-10">
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="w-full max-w-[360px]">
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} className="w-full max-w-[360px]">
         <div className="mb-8 flex flex-col items-center text-center">
           <span className="dark:invert">
             <AvatarSvg key={state} appearance={{ color: "#17131F" }} state={state} size={72} seed="login" />
@@ -105,7 +141,15 @@ export function LoginForm() {
               </Field>
             ) : null}
             <Field label="E-Mail" htmlFor="email">
-              <Input id="email" type="email" autoFocus={mode === "login"} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" className="h-11" />
+              <Input
+                id="email"
+                type="email"
+                autoFocus={mode === "login"}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete={mode === "login" ? "username webauthn" : "email"}
+                className="h-11"
+              />
             </Field>
             <Field label="Passwort" htmlFor="password" hint={mode === "setup" ? "Mindestens 10 Zeichen." : undefined}>
               <Input
@@ -122,6 +166,12 @@ export function LoginForm() {
               {mode === "setup" ? "Konto anlegen" : "Anmelden"}
               {!busy ? <ArrowRight className="size-4" /> : null}
             </Button>
+            {mode === "login" && passkeys ? (
+              <Button type="button" variant="outline" size="lg" className="w-full" loading={passkeyBusy} disabled={busy} onClick={() => void signInWithPasskey()}>
+                {!passkeyBusy ? <KeyRound className="size-4" /> : null}
+                Mit Passkey anmelden
+              </Button>
+            ) : null}
           </form>
         )}
 

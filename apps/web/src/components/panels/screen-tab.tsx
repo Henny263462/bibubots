@@ -9,11 +9,13 @@ import { useShallow } from "zustand/react/shallow";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
+import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
 import { api, vncUrl } from "@/lib/api";
 import { qk } from "@/lib/queries";
 import { cn, errorMessage, formatRelative } from "@/lib/utils";
 import { useApp } from "@/store/app";
+import { EmptyState, LoadingState, SectionTitle } from "./panel-ui";
 
 type RFBInstance = import("@novnc/novnc").default;
 
@@ -108,21 +110,8 @@ export function ScreenTab({ botId }: { botId: string }) {
   const tasks = useApp((s) => s.tasks);
   const screen = sorted.find((s) => s.id === selected) ?? sorted[0];
 
-  if (q.isLoading && !sorted.length) {
-    return (
-      <div className="flex justify-center py-16 text-muted">
-        <Spinner className="size-5" />
-      </div>
-    );
-  }
-  if (!screen) {
-    return (
-      <div className="flex flex-col items-center gap-2 px-6 py-16 text-center text-[13px] text-muted">
-        <MonitorOff className="size-5" />
-        Dieser Bot hat noch keinen Bildschirm. Er entsteht, sobald die Box läuft.
-      </div>
-    );
-  }
+  if (q.isLoading && !sorted.length) return <LoadingState />;
+  if (!screen) return <EmptyState icon={<MonitorOff />} text="Der Bildschirm erscheint, sobald die Box des Bots läuft." />;
 
   const mine = screen.holder.kind === "human";
   const act = async (kind: "takeover" | "release") => {
@@ -163,22 +152,14 @@ export function ScreenTab({ botId }: { botId: string }) {
   );
 
   return (
-    <div className="scroll-area h-full space-y-5 px-4 py-3">
+    <div className="scroll-area h-full space-y-5 px-4 pt-3 pb-6">
       {sorted.length > 1 ? (
-        <div className="flex flex-wrap gap-1">
-          {sorted.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSelected(s.id)}
-              className={cn(
-                "h-7 rounded-full px-3 text-[12px] font-medium transition-colors duration-[120ms]",
-                s.id === screen.id ? "bg-accent text-accent-fg" : "text-muted hover:bg-hover hover:text-fg",
-              )}
-            >
-              {s.kind === "main" ? "Hauptbildschirm" : `Zusatz :${s.display}`}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          value={screen.id}
+          onChange={setSelected}
+          className="max-w-full"
+          options={sorted.map((s) => ({ value: s.id, label: s.kind === "main" ? "Hauptbildschirm" : `Zusatz :${s.display}` }))}
+        />
       ) : null}
 
       {big ? (
@@ -189,22 +170,22 @@ export function ScreenTab({ botId }: { botId: string }) {
         viewer
       )}
 
-      <div>
-        <div className="mb-2 text-[12px] font-semibold tracking-wide text-muted uppercase">Warteschlange</div>
+      <section>
+        <SectionTitle className="mb-1">Warteschlange</SectionTitle>
         {screen.queue.length === 0 ? (
-          <p className="text-[12.5px] text-muted">Niemand wartet.</p>
+          <p className="text-[13px] text-muted">Niemand wartet auf den Bildschirm.</p>
         ) : (
-          <ol className="space-y-1">
+          <ol className="divide-y divide-border overflow-hidden rounded-2xl bg-surface">
             {screen.queue.map((e, i) => (
-              <li key={`${e.kind}-${e.id}`} className="flex items-center gap-2 rounded-xl bg-surface px-3 py-2 text-[12.5px]">
-                <span className="w-4 text-muted tabular-nums">{i + 1}.</span>
+              <li key={`${e.kind}-${e.id}`} className="flex min-h-10 items-center gap-3 px-3 py-2 text-[13px]">
+                <span className="w-4 shrink-0 text-muted tabular-nums">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate">{e.kind === "task" ? (tasks[e.id]?.title ?? "Auftrag") : "Chat-Sitzung"}</span>
-                <span className="truncate text-muted">{e.reason}</span>
+                <span className="max-w-[40%] truncate text-[12px] text-muted">{e.reason}</span>
               </li>
             ))}
           </ol>
         )}
-      </div>
+      </section>
     </div>
   );
 }

@@ -6,13 +6,14 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
-import { BotAvatar, useBotAvatarState } from "@/components/bots/bot-avatar";
+import { BotAvatar } from "@/components/bots/bot-avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { cn, errorMessage, formatDayLabel, startOfDay } from "@/lib/utils";
-import { useApp, type Activity } from "@/store/app";
+import { useApp } from "@/store/app";
 import { getSocket, loadLatestMessages } from "@/store/realtime";
-import { MessageBody, MessageRow } from "./message-item";
+import { botLayout, MessageBody, MessageRow, StackFooter } from "./message-item";
+import { useWorkingBots, WorkStatus } from "./work-status";
 import { stepParts } from "./worklog";
 
 type Item =
@@ -66,32 +67,7 @@ function stackPos(i: number, n: number) {
 
 function BotName({ botId }: { botId: string | null }) {
   const name = useApp((s) => (botId ? (s.bots[botId]?.name ?? "Bot") : "Bot"));
-  return <div className="mb-0.5 pl-11 text-[12.5px] font-medium text-muted">{name}</div>;
-}
-
-function TypingRow({ botId, activity }: { botId: string; activity: Activity }) {
-  const name = useApp((s) => s.bots[botId]?.name ?? "Bot");
-  const state = useBotAvatarState(botId);
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.18 }}
-      className="mt-4 flex items-end gap-2"
-    >
-      <BotAvatar botId={botId} size={32} />
-      <div
-        className="bubble bubble-bot inline-flex min-h-9 items-center gap-1 rounded-[18px] rounded-bl-[6px] px-3.5"
-        role="status"
-        aria-label={`${name} ${activity === "working" || state === "working" ? "arbeitet" : "denkt nach"}`}
-      >
-        <span className="typing-dot size-1.5 rounded-full bg-muted" />
-        <span className="typing-dot size-1.5 rounded-full bg-muted" />
-        <span className="typing-dot size-1.5 rounded-full bg-muted" />
-      </div>
-    </motion.div>
-  );
+  return <div className="mb-0.5 truncate pl-10 text-[12px] leading-4 font-medium text-muted">{name}</div>;
 }
 
 export function MessageList({ conversation }: { conversation: Conversation }) {
@@ -99,8 +75,7 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
   const cm = useApp((s) => s.convMessages[convId]);
   const ids = cm?.ids;
   const messages = useApp(useShallow((s) => (ids ?? []).map((id) => s.messages[id]).filter((m): m is Message => !!m)));
-  const meId = useApp((s) => s.user?.id);
-  const activity = useApp((s) => s.activity[convId]);
+  const showSteps = useApp((s) => s.settings?.showToolSteps ?? false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -273,8 +248,7 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
     [convId, fetchOlder],
   );
 
-  const streamingBots = new Set(messages.filter((m) => m.status === "streaming" && m.author.kind === "bot").map((m) => m.author.id));
-  const typing = Object.entries(activity ?? {}).filter(([botId]) => !streamingBots.has(botId));
+  const working = useWorkingBots(convId).botIds.length > 0;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -312,48 +286,59 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
             const n = item.messages.length;
             if (item.authorKind === "user") {
               return (
-                <div key={item.key} className="mt-3 flex flex-col gap-[3px]">
+                <div key={item.key} className="mt-3.5 flex flex-col gap-0.5">
                   {item.messages.map((m, i) => (
-                    <MessageRow
-                      key={m.id}
-                      message={m}
-                      mine
-                      showTime={i === n - 1}
-                      pos={stackPos(i, n)}
-                      onJump={jumpTo}
-                      animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500}
-                    />
+                    <MessageRow key={m.id} message={m} mine pos={stackPos(i, n)} onJump={jumpTo} animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500} />
                   ))}
+                  <StackFooter side="right" last={item.messages[n - 1]!} />
                 </div>
               );
             }
             const groupKey = item.messages.map((m) => m.id).join(",");
+            const groupIds = item.messages.map((m) => m.id);
             const groupSteps = item.messages.reduce((sum, m) => sum + stepParts(m.parts).length, 0);
+            // The avatar sits next to the last row that shows something (a running turn or a
+            // step-only message shows nothing; its steps still count for the stack's worklog).
+            let avatarAt = -1;
+            for (let i = n - 1; i >= 0; i--) {
+              if (botLayout(item.messages[i]!, showSteps).visible) {
+                avatarAt = i;
+                break;
+              }
+            }
+            const lastMsg = item.messages[n - 1]!;
+            // Nothing visible yet and still running: WorkStatus shows it.
+            if (avatarAt === -1 && lastMsg.status === "streaming") return null;
             return (
-              <div key={item.key} className="group/stack mt-4 flex flex-col gap-[3px]">
+              <div key={item.key} className="group/stack mt-3.5 flex flex-col gap-0.5">
                 {conversation.kind === "group" ? <BotName botId={item.authorId} /> : null}
                 {item.messages.map((m, i) => (
                   <MessageRow
                     key={m.id}
                     message={m}
                     mine={false}
-                    showTime={false}
                     pos={stackPos(i, n)}
-                    showAvatar={i === n - 1}
+                    showAvatar={i === avatarAt}
                     groupKey={groupKey}
                     groupSteps={groupSteps}
                     onJump={jumpTo}
                     animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500}
                   />
                 ))}
+                <StackFooter
+                  side="left"
+                  last={avatarAt === -1 ? lastMsg : item.messages[avatarAt]!}
+                  ids={groupIds}
+                  steps={groupSteps}
+                  running={item.messages.some((m) => m.status === "streaming")}
+                  avatarBotId={avatarAt === -1 ? item.authorId : null}
+                />
               </div>
             );
           })}
 
           <AnimatePresence initial={false}>
-            {typing.map(([botId, act]) => (
-              <TypingRow key={botId} botId={botId} activity={act} />
-            ))}
+            {working ? <WorkStatus key="work" conversationId={convId} /> : null}
           </AnimatePresence>
         </div>
       </div>
@@ -364,7 +349,7 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
             initial={{ opacity: 0, y: 6, x: "-50%" }}
             animate={{ opacity: 1, y: 0, x: "-50%" }}
             exit={{ opacity: 0, y: 6, x: "-50%" }}
-            transition={{ duration: 0.16 }}
+            transition={{ type: "spring", stiffness: 700, damping: 38 }}
             onClick={() => {
               stick.current = true;
               scrollToBottom(true);

@@ -10,6 +10,7 @@ import { errMsg, log } from "../log.js";
 import { AsyncQueue } from "../util/async-queue.js";
 import { which } from "../util/proc.js";
 import { AcpEventMapper } from "./acp-mapping.js";
+import { ACP_LOGIN_ARGS } from "./install-recipes.js";
 import { AGENTS_MD_MARKER, renderAgentsMd } from "./skills.js";
 import { toolRisk } from "./titles.js";
 import type { HarnessAdapter, HarnessTurn, RunContext } from "./types.js";
@@ -286,9 +287,12 @@ export class AcpAdapter implements HarnessAdapter {
     return [{ harness: def.id, id: "default", label: "Standard", efforts: [], isDefault: true }];
   }
 
-  async loginCommand(): Promise<null> {
-    // ACP agents log in through their own CLI; no generic flow.
-    return null;
+  async loginCommand(def: HarnessDef): Promise<{ file: string; args: string[]; env: Record<string, string> } | null> {
+    // Only agents with a terminal login that prints a URL / device code; others log in via the box terminal.
+    const login = ACP_LOGIN_ARGS[def.id];
+    const bin = login ? await which(login.bin) : null;
+    if (!login || !bin) return null;
+    return { file: bin, args: login.args, env: harnessEnv({ extra: login.env }) };
   }
 
   async logout(): Promise<boolean> {

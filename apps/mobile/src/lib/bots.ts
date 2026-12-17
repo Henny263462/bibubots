@@ -1,7 +1,7 @@
 import type { AvatarState, Bot, Conversation, PublicInstance } from '@bibubots/shared';
 
 import { HARNESS_FALLBACK_LABEL } from './format';
-import type { Activity } from './store';
+import type { Activity, ActivityEntry } from './store';
 
 export function avatarState(bot: Bot | undefined, activity?: Activity): AvatarState {
   if (activity) return activity;
@@ -44,11 +44,11 @@ export function conversationTitle(conv: Conversation, bots: Record<string, Bot>)
 }
 
 /** Most interesting activity of any bot in the conversation. */
-export function conversationActivity(act: Record<string, Activity> | undefined): { botId: string; activity: Activity } | null {
+export function conversationActivity(act: Record<string, ActivityEntry> | undefined): { botId: string; activity: Activity } | null {
   if (!act) return null;
   let best: { botId: string; activity: Activity } | null = null;
-  for (const [botId, activity] of Object.entries(act)) {
-    if (!best || activity === 'working') best = { botId, activity };
+  for (const [botId, entry] of Object.entries(act)) {
+    if (!best || entry.state === 'working') best = { botId, activity: entry.state };
   }
   return best;
 }

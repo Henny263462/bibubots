@@ -3,7 +3,7 @@ import { ulid } from "ulid";
 
 export type IdPrefix =
   | "usr" | "ses" | "acc" | "ver" | "bot" | "cnv" | "msg" | "tsk" | "apr" | "pol" | "mem" | "skl" | "rtn"
-  | "job" | "box" | "scr" | "psh" | "aud" | "att" | "run" | "lgn" | "mcp" | "und" | "use" | "hss";
+  | "job" | "box" | "scr" | "psh" | "aud" | "att" | "run" | "lgn" | "mcp" | "und" | "use" | "hss" | "ins" | "pky";
 
 /** Prefixed, lexicographically sortable id, e.g. `bot_01J…`. */
 export const newId = (prefix: IdPrefix) => `${prefix}_${ulid()}`;

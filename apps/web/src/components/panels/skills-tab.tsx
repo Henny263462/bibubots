@@ -3,16 +3,16 @@
 import type { Skill } from "@bibubots/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { Field, Input, Textarea } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { qk } from "@/lib/queries";
 import { errorMessage } from "@/lib/utils";
+import { EmptyState, HoverActions, ListRow, LoadingState, RowIcon, TabToolbar, ToolbarHint } from "./panel-ui";
 
 function SkillDialog({
   open,
@@ -31,12 +31,17 @@ function SkillDialog({
   const [description, setDescription] = useState("");
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    setName(skill?.name ?? "");
-    setDescription(skill?.description ?? "");
-    setBody(skill?.body ?? "");
-  }, [open, skill]);
+  // Reset the form whenever the dialog opens (derived during render, no effect).
+  const openKey = open ? (skill?.id ?? "new") : null;
+  const [prevKey, setPrevKey] = useState<string | null>(null);
+  if (prevKey !== openKey) {
+    setPrevKey(openKey);
+    if (openKey) {
+      setName(skill?.name ?? "");
+      setDescription(skill?.description ?? "");
+      setBody(skill?.body ?? "");
+    }
+  }
   const validName = /^[a-z0-9-]{1,64}$/.test(name);
 
   const save = async () => {
@@ -89,6 +94,12 @@ export function SkillsTab({ botId }: { botId: string }) {
   const [editing, setEditing] = useState<Skill | null>(null);
   const [open, setOpen] = useState(false);
   const setList = (fn: (l: Skill[]) => Skill[]) => qc.setQueryData<Skill[]>(key, (old) => fn(old ?? []));
+  const list = q.data ?? [];
+
+  const edit = (s: Skill | null) => {
+    setEditing(s);
+    setOpen(true);
+  };
 
   const remove = async (s: Skill) => {
     try {
@@ -100,53 +111,56 @@ export function SkillsTab({ botId }: { botId: string }) {
   };
 
   return (
-    <div className="scroll-area h-full space-y-1 px-2 py-3">
-      <div className="flex items-center justify-between px-2 pb-1">
-        <span className="text-[12.5px] text-muted">Abläufe, die dieser Bot beherrscht</span>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setEditing(null);
-            setOpen(true);
-          }}
+    <div className="flex h-full flex-col">
+      {list.length ? (
+        <TabToolbar
+          action={
+            <Button size="sm" variant="outline" onClick={() => edit(null)}>
+              <Plus className="size-3.5" /> Neuer Skill
+            </Button>
+          }
         >
-          <Plus className="size-3.5" /> Neu
-        </Button>
-      </div>
-      {q.isLoading ? (
-        <div className="flex justify-center py-10 text-muted">
-          <Spinner className="size-5" />
-        </div>
-      ) : (q.data ?? []).length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-[13px] text-muted">
-          <Sparkles className="size-5" />
-          Noch keine Skills.
-        </div>
-      ) : (
-        (q.data ?? []).map((s) => (
-          <div key={s.id} className="group/s flex items-center gap-1 rounded-2xl hover:bg-hover">
-            <button
-              onClick={() => {
-                setEditing(s);
-                setOpen(true);
-              }}
-              className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2.5 text-left"
-            >
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-xl bg-surface-2">
-                <Sparkles className="size-3.5 text-muted" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate font-mono text-[12.5px] font-medium">{s.name}</span>
-                <span className="block truncate text-[12px] text-muted">{s.description}</span>
-              </span>
-            </button>
-            <IconButton label="Löschen" size="sm" className="mr-1.5 opacity-0 group-hover/s:opacity-100 hover:text-danger" onClick={() => remove(s)}>
-              <Trash2 />
-            </IconButton>
+          <ToolbarHint>Abläufe, die der Bot beherrscht</ToolbarHint>
+        </TabToolbar>
+      ) : null}
+      <div className="scroll-area min-h-0 flex-1 px-2 pb-4">
+        {q.isLoading ? (
+          <LoadingState />
+        ) : list.length === 0 ? (
+          <EmptyState
+            icon={<Sparkles />}
+            text="Skills sind wiederverwendbare Abläufe, die der Bot bei passender Gelegenheit nutzt."
+            action={
+              <Button size="sm" variant="primary" onClick={() => edit(null)}>
+                <Plus className="size-3.5" /> Skill anlegen
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-0.5">
+            {list.map((s) => (
+              <ListRow
+                key={s.id}
+                onClick={() => edit(s)}
+                leading={
+                  <RowIcon>
+                    <Sparkles />
+                  </RowIcon>
+                }
+                title={s.name}
+                subtitle={s.description}
+                trailing={
+                  <HoverActions>
+                    <IconButton label="Löschen" size="sm" className="hover:text-danger" onClick={() => remove(s)}>
+                      <Trash2 />
+                    </IconButton>
+                  </HoverActions>
+                }
+              />
+            ))}
           </div>
-        ))
-      )}
+        )}
+      </div>
       <SkillDialog
         open={open}
         onOpenChange={setOpen}

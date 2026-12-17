@@ -11,6 +11,9 @@ import { BotService } from "./services/bots.js";
 import { ChatService } from "./services/chat.js";
 import { MemoryService, RoutineService, SkillService, UndoService } from "./services/content.js";
 import { HarnessService } from "./services/harness.js";
+import { HarnessInstallService } from "./services/harness-install.js";
+import { StorageService } from "./services/storage.js";
+import { UsageService } from "./services/usage.js";
 import { Orchestrator } from "./services/orchestrator.js";
 import { PushService } from "./services/push.js";
 import { Scheduler, SummaryService } from "./services/scheduler.js";
@@ -43,6 +46,9 @@ export class Core {
   readonly routines: RoutineService;
   readonly undo: UndoService;
   readonly harness: HarnessService;
+  readonly installs: HarnessInstallService;
+  readonly storage: StorageService;
+  readonly usage: UsageService;
 
   private constructor(
     readonly config: Config,
@@ -66,6 +72,9 @@ export class Core {
     this.routines = new RoutineService(this);
     this.undo = new UndoService(this);
     this.harness = new HarnessService(this);
+    this.installs = new HarnessInstallService(this);
+    this.storage = new StorageService(this);
+    this.usage = new UsageService(this);
     this.auth = createAuth(config, this.db, {
       onUserCreated: async (userId) => {
         await this.settings.updateUser(userId, {});

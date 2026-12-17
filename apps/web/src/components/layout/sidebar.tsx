@@ -1,70 +1,25 @@
 "use client";
 
-import type { Conversation } from "@bibubots/shared";
-import {
-  ArrowLeft,
-  Archive,
-  ArchiveRestore,
-  Bell,
-  BellOff,
-  Bot as BotIcon,
-  LogOut,
-  MessageCircle,
-  Pencil,
-  Plus,
-  Search,
-  Settings,
-  ShieldCheck,
-  Trash2,
-  Users,
-  Wrench,
-  X,
-} from "lucide-react";
+import { Archive, ArrowLeft, Bot as BotIcon, MessageCircle, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { BotAvatar, GroupAvatar } from "@/components/bots/bot-avatar";
 import { CountBadge } from "@/components/ui/badge";
-import { Confirm } from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-  Dropdown,
-  DropdownContent,
-  DropdownItem,
-  DropdownLabel,
-  DropdownSeparator,
-  DropdownTrigger,
-} from "@/components/ui/menu";
-import { api } from "@/lib/api";
-import { isArchived, setChatArchived } from "@/lib/archive";
-import { authClient } from "@/lib/auth-client";
-import { cn, errorMessage, formatListTime, plainPreview } from "@/lib/utils";
-import { showPanel, useApp } from "@/store/app";
-import { toast } from "sonner";
+import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@/components/ui/menu";
+import { isArchived } from "@/lib/archive";
+import { compareConversations } from "@/lib/pin";
+import { cn } from "@/lib/utils";
+import { useApp } from "@/store/app";
+import { AccountMenu } from "./account-menu";
+import { ConversationItem } from "./conversation-item";
 
-export function signOut() {
-  void authClient.signOut().finally(() => {
-    useApp.getState().reset();
-    window.location.replace("/login");
-  });
-}
-
-function sortKey(c: Conversation) {
-  return Date.parse(c.lastMessageAt ?? c.createdAt);
-}
+export { signOut } from "./account-menu";
 
 export function Sidebar({ activeId, className }: { activeId: string | null; className?: string }) {
-  const router = useRouter();
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const user = useApp((s) => s.user);
   const killSwitch = useApp((s) => s.settings?.killSwitch ?? false);
   const pendingCount = useApp((s) => Object.values(s.approvals).filter((a) => a.status === "pending").length);
   const { conversations, bots } = useApp(useShallow((s) => ({ conversations: s.conversations, bots: s.bots })));
@@ -81,7 +36,7 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
         const hay = [c.title, bot?.name, bot?.role, c.lastMessagePreview].filter(Boolean).join(" ").toLowerCase();
         return hay.includes(q);
       })
-      .sort((a, b) => sortKey(b) - sortKey(a));
+      .sort(compareConversations);
   }, [conversations, bots, query]);
 
   const visible = list.filter((c) => isArchived(c, bots) === showArchived);
@@ -101,14 +56,16 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
           <img src="/icon.svg" alt="" className="size-7 rounded-[8px]" draggable={false} />
           <span className="truncate text-[15px] font-semibold tracking-tight">BibuBots</span>
         </Link>
-        <div className="relative">
-          <IconButton label="Freigaben" tooltipSide="bottom" asChild>
-            <Link href="/approvals">
-              <ShieldCheck />
-            </Link>
-          </IconButton>
-          {pendingCount > 0 ? <CountBadge count={pendingCount} className="pointer-events-none absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 text-[10px]" /> : null}
-        </div>
+        {pendingCount > 0 ? (
+          <div className="relative">
+            <IconButton label="Freigaben" tooltipSide="bottom" asChild>
+              <Link href="/approvals">
+                <ShieldCheck />
+              </Link>
+            </IconButton>
+            <CountBadge count={pendingCount} className="pointer-events-none absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 text-[10px]" />
+          </div>
+        ) : null}
         <Dropdown>
           <DropdownTrigger asChild>
             <IconButton label="Neu" tooltipSide="bottom">
@@ -121,34 +78,6 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
             </DropdownItem>
             <DropdownItem onSelect={() => setCreateGroupOpen(true)}>
               <Users /> Neue Gruppe
-            </DropdownItem>
-          </DropdownContent>
-        </Dropdown>
-        <Dropdown>
-          <DropdownTrigger asChild>
-            <IconButton label="Menü" tooltipSide="bottom">
-              <Settings />
-            </IconButton>
-          </DropdownTrigger>
-          <DropdownContent className="min-w-[220px]">
-            {user ? (
-              <DropdownLabel>
-                <span className="block truncate normal-case tracking-normal text-fg">{user.name}</span>
-                <span className="block truncate font-normal normal-case tracking-normal">{user.email}</span>
-              </DropdownLabel>
-            ) : null}
-            <DropdownSeparator />
-            <DropdownItem onSelect={() => router.push("/settings")}>
-              <Settings /> Einstellungen
-            </DropdownItem>
-            {user?.role === "admin" ? (
-              <DropdownItem onSelect={() => router.push("/admin")}>
-                <Wrench /> Verwaltung
-              </DropdownItem>
-            ) : null}
-            <DropdownSeparator />
-            <DropdownItem onSelect={signOut}>
-              <LogOut /> Abmelden
             </DropdownItem>
           </DropdownContent>
         </Dropdown>
@@ -195,7 +124,7 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ type: "spring", stiffness: 500, damping: 45, opacity: { duration: 0.15 } }}
+              transition={{ type: "spring", stiffness: 700, damping: 50, opacity: { duration: 0.12 } }}
             >
               <ConversationItem conversation={c} active={c.id === activeId} archived={showArchived} />
             </motion.div>
@@ -219,134 +148,10 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
           </button>
         ) : null}
       </div>
+
+      <div className="shrink-0 border-t border-border p-2">
+        <AccountMenu />
+      </div>
     </aside>
-  );
-}
-
-function ConversationItem({ conversation: c, active, archived }: { conversation: Conversation; active: boolean; archived: boolean }) {
-  const router = useRouter();
-  const bot = useApp((s) => (c.botId ? s.bots[c.botId] : undefined));
-  const memberBotIds = useMemo(() => c.members.filter((m) => m.kind === "bot").map((m) => m.id), [c.members]);
-  const activityText = useApp((s) => {
-    const act = s.activity[c.id];
-    if (!act) return null;
-    const entries = Object.entries(act);
-    if (!entries.length) return null;
-    const [botId, a] = entries[0]!;
-    const name = c.kind === "group" ? `${s.bots[botId]?.name ?? "Bot"} ` : "";
-    return a === "working" ? `${name}arbeitet …` : `${name}tippt …`;
-  });
-  const hasApproval = useApp((s) => Object.values(s.approvals).some((a) => a.status === "pending" && (a.conversationId === c.id || (c.kind === "direct" && a.botId === c.botId))));
-  const upsertConversation = useApp((s) => s.upsertConversation);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const title = c.kind === "direct" ? (bot?.name ?? c.title) : c.title;
-  const href = `/c/${c.id}`;
-
-  const toggleMute = async () => {
-    try {
-      const updated = await api.call("PATCH /api/conversations/:id", { params: { id: c.id }, body: { settings: { muted: !c.settings.muted } } });
-      upsertConversation(updated);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    }
-  };
-
-  const doDelete = async () => {
-    setDeleting(true);
-    try {
-      if (c.kind === "direct" && c.botId) await api.call("DELETE /api/bots/:id", { params: { id: c.botId } });
-      else await api.call("DELETE /api/conversations/:id", { params: { id: c.id } });
-      useApp.getState().removeConversation(c.id);
-      if (c.botId && c.kind === "direct") useApp.getState().removeBot(c.botId);
-      if (active) router.push("/");
-      setConfirmDelete(false);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  return (
-    <>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <Link
-            href={href}
-            prefetch={false}
-            className={cn(
-              "group flex h-[68px] items-center gap-3 rounded-2xl px-2.5 transition-colors duration-[120ms]",
-              active ? "bg-surface-2" : "hover:bg-hover",
-            )}
-          >
-            {c.kind === "direct" && c.botId ? <BotAvatar botId={c.botId} size={44} statusDot /> : <GroupAvatar botIds={memberBotIds} size={44} />}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-[14.5px] font-medium">{title}</span>
-                <span className={cn("shrink-0 text-[11.5px] tabular-nums", c.unread > 0 && !c.settings.muted ? "font-medium text-fg" : "text-muted")}>
-                  {formatListTime(c.lastMessageAt)}
-                </span>
-              </div>
-              <div className="mt-0.5 flex items-center gap-2">
-                <span className={cn("min-w-0 flex-1 truncate text-[13px]", activityText ? "text-fg" : "text-muted")}>
-                  {activityText ?? (c.lastMessagePreview ? plainPreview(c.lastMessagePreview) : null) ?? (c.kind === "direct" ? (bot?.role || bot?.description || "Neuer Chat") : `${memberBotIds.length} Bots`)}
-                </span>
-                {archived ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      void setChatArchived(c, false);
-                    }}
-                    className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border px-2 text-[11.5px] font-medium text-fg transition-colors hover:bg-hover"
-                  >
-                    <ArchiveRestore className="size-3" /> Wiederherstellen
-                  </button>
-                ) : null}
-                {hasApproval ? <ShieldCheck className="size-3.5 shrink-0 text-warning" /> : null}
-                {c.settings.muted ? <BellOff className="size-3.5 shrink-0 text-muted" /> : null}
-                <CountBadge count={c.unread} muted={c.settings.muted} />
-              </div>
-            </div>
-          </Link>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem onSelect={() => router.push(href)}>
-            <MessageCircle /> Öffnen
-          </ContextMenuItem>
-          <ContextMenuItem
-            onSelect={() => {
-              router.push(href);
-              setTimeout(() => showPanel({ tab: c.kind === "group" ? "group" : "profile", botId: null }), 50);
-            }}
-          >
-            <Pencil /> Bearbeiten
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={toggleMute}>
-            {c.settings.muted ? <Bell /> : <BellOff />} {c.settings.muted ? "Stummschaltung aufheben" : "Stummschalten"}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => void setChatArchived(c, !archived)}>
-            {archived ? <ArchiveRestore /> : <Archive />} {archived ? "Wiederherstellen" : "Archivieren"}
-          </ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem destructive onSelect={() => setConfirmDelete(true)}>
-            <Trash2 /> {c.kind === "direct" ? "Bot löschen …" : "Gruppe löschen …"}
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
-      <Confirm
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={c.kind === "direct" ? `${title} löschen?` : `Gruppe „${title}“ löschen?`}
-        description={c.kind === "direct" ? "Der Bot, sein Chat, sein Gedächtnis und seine Routinen werden entfernt." : "Die Gruppe und ihr Verlauf werden entfernt. Die Bots bleiben erhalten."}
-        confirmLabel="Löschen"
-        danger
-        loading={deleting}
-        onConfirm={doDelete}
-      />
-    </>
   );
 }

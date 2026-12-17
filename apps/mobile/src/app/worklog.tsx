@@ -47,8 +47,8 @@ export default function WorklogScreen() {
   const status = live ? liveStatus(live) : null;
   const failed = !running && messages.some((m) => m.status === 'error');
   const subtitle = [bot?.name, running ? 'läuft …' : stepsLabel(steps), clockTime(first.createdAt)].filter(Boolean).join(' · ');
-  const entering = reduced ? undefined : FadeIn.duration(motion.base);
-  const layout = reduced ? undefined : LinearTransition.duration(motion.base);
+  const entering = reduced ? undefined : FadeIn.duration(motion.base).easing(motion.ease);
+  const layout = reduced ? undefined : LinearTransition.duration(motion.base).easing(motion.ease);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>

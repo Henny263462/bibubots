@@ -28,4 +28,5 @@ export const DEFAULT_HARNESSES = [
   { id: "opencode", kind: "acp", label: "OpenCode", command: ["opencode", "acp"], nativeToolSearch: false, enabled: false },
   { id: "grok", kind: "acp", label: "Grok Build", command: ["grok", "agent", "stdio"], nativeToolSearch: false, enabled: false },
   { id: "cursor", kind: "acp", label: "Cursor CLI", command: ["cursor-agent", "acp"], nativeToolSearch: false, enabled: false },
+  { id: "qwen", kind: "acp", label: "Qwen Code", command: ["qwen", "--acp"], nativeToolSearch: false, enabled: false },
 ] as const;

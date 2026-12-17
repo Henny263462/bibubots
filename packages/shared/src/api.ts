@@ -25,6 +25,8 @@ import {
   UserSettings,
   WakeMode,
 } from "./entities";
+import { BoxSpaceApi } from "./box-space";
+import { StorageApi } from "./storage";
 
 /**
  * REST contract. Keys are "METHOD /path/:param". core implements exactly these routes;
@@ -147,6 +149,7 @@ export const API = {
       settings: z.object({ wakeMode: WakeMode.optional(), muted: z.boolean().optional() }).optional(),
       botIds: z.array(z.string()).optional(),
       archived: z.boolean().optional(),
+      pinned: z.boolean().optional(),
     }),
     output: Conversation,
   }),
@@ -233,6 +236,12 @@ export const API = {
   "GET /api/admin/settings": r({ output: InstanceSettings }),
   "PATCH /api/admin/settings": r({ body: InstanceSettings.partial(), output: InstanceSettings }),
   "GET /api/admin/status": r({ output: z.object({ version: z.string(), boxes: z.array(BoxStatus), runningTasks: z.number().int() }) }),
+
+  // Box page: files, desktop, terminals of the person's own box (box-space.ts)
+  ...BoxSpaceApi,
+
+  // Harness installs, storage management, usage (storage.ts)
+  ...StorageApi,
 } as const satisfies Record<string, RouteDef>;
 
 export type ApiRoutes = typeof API;

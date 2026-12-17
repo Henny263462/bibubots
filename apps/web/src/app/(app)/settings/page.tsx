@@ -8,6 +8,9 @@ import { toast } from "sonner";
 import { PageFrame, Row, SettingsSection } from "@/components/layout/page";
 import { signOut } from "@/components/layout/sidebar";
 import { HarnessLogins } from "@/components/settings/harness-logins";
+import { PasskeySettings } from "@/components/settings/passkeys";
+import { StorageSettings } from "@/components/settings/storage";
+import { UsageSettings } from "@/components/settings/usage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/dialog";
@@ -210,6 +213,10 @@ export default function SettingsPage() {
         <DesktopRows />
       </SettingsSection>
 
+      <SettingsSection id="passkeys" title="Passkeys" description="Anmelden ohne Passwort, mit Fingerabdruck, Gesicht oder Geräte-PIN.">
+        <PasskeySettings />
+      </SettingsSection>
+
       <SettingsSection title="Darstellung">
         <Row title="Design" description="Hell, dunkel oder wie das System.">
           <Segmented
@@ -248,6 +255,14 @@ export default function SettingsPage() {
 
       <SettingsSection title="Harnesses" description="Jede Person meldet sich mit ihrem eigenen Abo an. Zugangsdaten verlassen deine Box nicht.">
         <HarnessLogins />
+      </SettingsSection>
+
+      <SettingsSection id="nutzung" title="Nutzung" description="Abo-Limits und Tokens deiner Bots.">
+        <UsageSettings />
+      </SettingsSection>
+
+      <SettingsSection id="speicher" title="Speicher" description="Was in deiner Box Platz belegt, und was weg kann.">
+        <StorageSettings />
       </SettingsSection>
 
       <SettingsSection title="Regeln" description="Was Bots ohne Rückfrage dürfen.">

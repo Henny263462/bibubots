@@ -10,6 +10,7 @@ import {
   Screen,
   Task,
 } from "./entities";
+import { StorageServerEvents } from "./storage";
 
 /**
  * Realtime protocol between core and clients (web, desktop, mobile) over `/api/ws`.
@@ -55,6 +56,8 @@ export const ServerEvent = z.discriminatedUnion("type", [
   /** Bot is typing/working in a conversation (ephemeral). */
   z.object({ type: z.literal("bot.activity"), conversationId: z.string(), botId: z.string(), activity: z.enum(["thinking", "working", "idle"]) }),
   z.object({ type: z.literal("toast"), level: z.enum(["info", "success", "warning", "error"]), text: z.string() }),
+  // ---- harness install progress (storage.ts)
+  ...StorageServerEvents,
 ]);
 export type ServerEvent = z.infer<typeof ServerEvent>;
 

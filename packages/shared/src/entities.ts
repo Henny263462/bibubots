@@ -39,6 +39,11 @@ export const HarnessAuthState = z.object({
   method: z.enum(["subscription", "api_key", "none"]).optional(),
   account: z.string().optional(),
   detail: z.string().optional(),
+  /** Install info from the box: CLI present (+version), how it can be installed, install running. */
+  installed: z.boolean().optional(),
+  version: z.string().optional(),
+  install: z.enum(["builtin", "auto", "manual"]).optional(),
+  installing: z.boolean().optional(),
 });
 export type HarnessAuthState = z.infer<typeof HarnessAuthState>;
 
@@ -159,6 +164,8 @@ export const Conversation = z.object({
   lastMessagePreview: z.string().nullable(),
   unread: z.number().int().default(0),
   archived: z.boolean().default(false),
+  /** Pinned to the top of the chat list (newest pin first); null = not pinned. */
+  pinnedAt: z.string().nullable().default(null),
   createdAt: z.string(),
 });
 export type Conversation = z.infer<typeof Conversation>;
@@ -356,6 +363,8 @@ export const InstanceSettings = z.object({
       taskBudgetSeconds: z.number().int().default(3600),
       groupBotMessagesPerMinute: z.number().int().default(6),
       groupMaxConsecutiveBotMessages: z.number().int().default(8),
+      /** Soft quota of each box home in GB (warning at 90 %, no enforcement); 0 = none. */
+      boxDiskQuotaGb: z.number().int().default(0),
     })
     .default({
       maxBotsPerUser: 20,
@@ -364,6 +373,7 @@ export const InstanceSettings = z.object({
       taskBudgetSeconds: 3600,
       groupBotMessagesPerMinute: 6,
       groupMaxConsecutiveBotMessages: 8,
+      boxDiskQuotaGb: 0,
     }),
   firecrawl: z
     .object({

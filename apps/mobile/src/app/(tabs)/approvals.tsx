@@ -48,7 +48,8 @@ export default function ApprovalsScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header large title="Freigaben" subtitle={pending.length ? `${pending.length} ${pending.length === 1 ? 'Anfrage wartet' : 'Anfragen warten'} auf dich` : undefined} />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.md }}
+        contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md }}
+        contentInsetAdjustmentBehavior="automatic"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.muted} colors={[c.text]} progressBackgroundColor={c.surface} />}>
         {pending.length === 0 ? (
           <Empty title="Alles erledigt" text="Wenn ein Bot vor einer wichtigen Aktion fragt, erscheint das hier und als Benachrichtigung.">
@@ -56,7 +57,7 @@ export default function ApprovalsScreen() {
           </Empty>
         ) : (
           pending.map((a) => (
-            <Animated.View key={a.id} layout={LinearTransition.duration(motion.base)} exiting={FadeOut.duration(motion.base)} style={{ gap: 6 }}>
+            <Animated.View key={a.id} layout={LinearTransition.duration(motion.base).easing(motion.ease)} exiting={FadeOut.duration(motion.base).easing(motion.ease)} style={{ gap: 6 }}>
               <ApprovalCard approval={a} showBot />
               {a.conversationId ? (
                 <Press onPress={() => router.push({ pathname: '/chat/[id]', params: { id: a.conversationId! } })} style={{ alignSelf: 'flex-start', paddingHorizontal: 4 }}>

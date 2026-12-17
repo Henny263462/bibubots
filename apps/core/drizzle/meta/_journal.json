@@ -15,6 +15,20 @@
       "when": 1797457685968,
       "tag": "0001_archive_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797462992063,
+      "tag": "0002_pin_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797466467190,
+      "tag": "0003_passkeys",
+      "breakpoints": true
     }
   ]
 }

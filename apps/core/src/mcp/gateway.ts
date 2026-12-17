@@ -45,8 +45,10 @@ export function toMcpTool(def: ToolDef): Tool {
 export function summarizeCall(name: string, args: Record<string, unknown>): string {
   const s = (v: unknown) => truncate(String(v ?? ""), 120);
   switch (name) {
+    case "send_message":
+      return `Antwort im Chat: „${s(args.text)}“`;
     case "chat_send":
-      return `Nachricht senden: „${s(args.text)}“`;
+      return `Nachricht in anderen Chat senden: „${s(args.text)}“`;
     case "bots_create":
       return `Neuen Bot „${s(args.name)}“ anlegen`;
     case "bots_update_instructions":
@@ -154,6 +156,8 @@ export class Gateway {
     }
     const input = parsed.data as Record<string, unknown>;
     const conversationId = b.conversationId ?? (await this.core.chat.directConversation(bot.id))?.id ?? null;
+    // Replying in the current chat is the bot's normal answer: never gated by rules.
+    if (name === "send_message") return this.execute(b, bot, def, input);
     const special = name === "bots_update_instructions";
     const outcome = await this.core.approvals.request({
       userId: b.userId,

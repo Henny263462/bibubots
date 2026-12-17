@@ -26,14 +26,15 @@ const ROWS: { key: Key; title: string }[] = [
   { key: 'pattern', title: 'Muster' },
 ];
 
-export function AvatarEditor({ value, onChange }: { value: BotAppearance; onChange: (a: BotAppearance) => void }) {
+/** `compact`: smaller tiles for the profile's "Aussehen" section. */
+export function AvatarEditor({ value, onChange, compact }: { value: BotAppearance; onChange: (a: BotAppearance) => void; compact?: boolean }) {
   const c = useColors();
   const set = (patch: Partial<BotAppearance>) => {
     haptic.select();
     onChange({ ...value, ...patch });
   };
   return (
-    <View style={{ gap: space.lg }}>
+    <View style={{ gap: compact ? space.md : space.lg }}>
       <View style={{ gap: space.sm }}>
         <Txt variant="label" muted>
           Farbe
@@ -63,8 +64,8 @@ export function AvatarEditor({ value, onChange }: { value: BotAppearance; onChan
                   onPress={() => set({ [row.key]: opt } as Partial<BotAppearance>)}
                   accessibilityLabel={`${row.title}: ${LABELS[row.key]?.[opt] ?? opt}`}
                   accessibilityState={{ selected }}
-                  style={[styles.tile, { borderColor: selected ? c.text : c.line, backgroundColor: selected ? c.surface : c.bg }]}>
-                  <BotAvatar appearance={{ ...value, [row.key]: opt }} size={48} animated={false} />
+                  style={[styles.tile, compact && styles.tileCompact, { borderColor: selected ? c.text : c.line, backgroundColor: selected ? c.surface : c.bg }]}>
+                  <BotAvatar appearance={{ ...value, [row.key]: opt }} size={compact ? 34 : 48} animated={false} />
                   <Txt variant="tiny" weight={selected ? '600' : undefined} muted={!selected}>
                     {LABELS[row.key]?.[opt] ?? opt}
                   </Txt>
@@ -78,6 +79,7 @@ export function AvatarEditor({ value, onChange }: { value: BotAppearance; onChan
         title="Zufällig"
         icon="shuffle"
         kind="secondary"
+        small={compact}
         onPress={() => {
           haptic.light();
           onChange(randomAppearance(`${Date.now()}-${Math.random()}`));
@@ -91,5 +93,6 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   swatchRing: { borderWidth: 2, borderRadius: 24, padding: 2 },
   swatch: { width: 34, height: 34, borderRadius: 17, borderWidth: StyleSheet.hairlineWidth * 2, alignItems: 'center', justifyContent: 'center' },
+  tileCompact: { width: 62, paddingVertical: 8, borderRadius: 14 },
   tile: { width: 76, borderRadius: 16, borderWidth: 1, alignItems: 'center', paddingVertical: 10, gap: 6 },
 });

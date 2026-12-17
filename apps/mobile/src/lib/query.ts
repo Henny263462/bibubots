@@ -14,5 +14,7 @@ export const qk = {
   task: (id: string) => ['task', id] as const,
   memories: (botId?: string) => ['memories', botId ?? 'all'] as const,
   routines: (botId?: string) => ['routines', botId ?? 'all'] as const,
+  skills: (botId?: string) => ['skills', botId ?? 'all'] as const,
+  screens: (botId: string) => ['screens', botId] as const,
   approvalsAll: ['approvals', 'all'] as const,
 };

@@ -1,22 +1,24 @@
 "use client";
 
 import type { Conversation, RouteBody } from "@bibubots/shared";
-
-type WakeMode = Conversation["settings"]["wakeMode"];
 import { Check, ChevronRight, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { BotAvatar } from "@/components/bots/bot-avatar";
 import { Button } from "@/components/ui/button";
 import { Confirm } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/input";
+import { IconButton } from "@/components/ui/icon-button";
 import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@/components/ui/menu";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/utils";
 import { useApp } from "@/store/app";
+import { HoverActions, ListRow, SectionTitle } from "./panel-ui";
+
+type WakeMode = Conversation["settings"]["wakeMode"];
 
 export function GroupTab({ conversation: c, onOpenBot }: { conversation: Conversation; onOpenBot: (botId: string) => void }) {
   const router = useRouter();
@@ -27,7 +29,11 @@ export function GroupTab({ conversation: c, onOpenBot }: { conversation: Convers
   const memberIds = c.members.filter((m) => m.kind === "bot").map((m) => m.id);
   const others = Object.values(bots).filter((b) => !memberIds.includes(b.id) && !b.archivedAt);
 
-  useEffect(() => setTitle(c.title), [c.title]);
+  const [prevTitle, setPrevTitle] = useState(c.title);
+  if (prevTitle !== c.title) {
+    setPrevTitle(c.title);
+    setTitle(c.title);
+  }
 
   const update = async (body: RouteBody<"PATCH /api/conversations/:id">) => {
     try {
@@ -48,7 +54,7 @@ export function GroupTab({ conversation: c, onOpenBot }: { conversation: Convers
   };
 
   return (
-    <div className="scroll-area h-full space-y-6 px-4 py-4">
+    <div className="scroll-area h-full space-y-6 px-4 pt-4 pb-6">
       <Field label="Name">
         <div className="flex gap-2">
           <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} />
@@ -60,74 +66,83 @@ export function GroupTab({ conversation: c, onOpenBot }: { conversation: Convers
         </div>
       </Field>
 
-      <div className="space-y-2">
-        <div className="text-[13px] font-medium">Wann antworten Bots?</div>
+      <section className="space-y-2">
+        <SectionTitle>Wann antworten Bots?</SectionTitle>
         <Segmented<WakeMode>
           value={c.settings.wakeMode}
           onChange={(wakeMode) => update({ settings: { wakeMode } })}
+          className="flex w-full [&>button]:flex-1 [&>button]:justify-center"
           options={[
             { value: "mention", label: "Bei Erwähnung" },
             { value: "all", label: "Alle lesen alles" },
           ]}
         />
-      </div>
+        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2.5">
+          <span className="min-w-0">
+            <span className="block text-[13px] font-medium">Stummgeschaltet</span>
+            <span className="block text-[12px] text-muted">Keine Benachrichtigungen aus dieser Gruppe.</span>
+          </span>
+          <Switch checked={c.settings.muted} onCheckedChange={(muted) => update({ settings: { muted } })} />
+        </label>
+      </section>
 
-      <label className="flex items-center justify-between gap-3">
-        <span className="text-[13px] font-medium">Stummgeschaltet</span>
-        <Switch checked={c.settings.muted} onCheckedChange={(muted) => update({ settings: { muted } })} />
-      </label>
-
-      <div>
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[13px] font-medium">Mitglieder ({memberIds.length})</span>
-          {others.length ? (
-            <Dropdown>
-              <DropdownTrigger asChild>
-                <Button size="sm" variant="ghost">
-                  <Plus className="size-3.5" /> Hinzufügen
-                </Button>
-              </DropdownTrigger>
-              <DropdownContent>
-                {others.map((b) => (
-                  <DropdownItem key={b.id} onSelect={() => update({ botIds: [...memberIds, b.id] })}>
-                    <BotAvatar botId={b.id} size={20} animate={false} /> {b.name}
-                  </DropdownItem>
-                ))}
-              </DropdownContent>
-            </Dropdown>
-          ) : null}
-        </div>
-        <div className="space-y-0.5">
+      <section>
+        <SectionTitle
+          className="mb-1"
+          action={
+            others.length ? (
+              <Dropdown>
+                <DropdownTrigger asChild>
+                  <Button size="sm" variant="ghost">
+                    <Plus className="size-3.5" /> Hinzufügen
+                  </Button>
+                </DropdownTrigger>
+                <DropdownContent>
+                  {others.map((b) => (
+                    <DropdownItem key={b.id} onSelect={() => update({ botIds: [...memberIds, b.id] })}>
+                      <BotAvatar botId={b.id} size={20} animate={false} /> {b.name}
+                    </DropdownItem>
+                  ))}
+                </DropdownContent>
+              </Dropdown>
+            ) : null
+          }
+        >
+          Mitglieder <span className="font-normal text-muted">{memberIds.length}</span>
+        </SectionTitle>
+        <div className="-mx-2 space-y-0.5">
           {memberIds.map((id) => {
             const b = bots[id];
             return (
-              <div key={id} className="group/m flex items-center gap-1 rounded-2xl pr-1 hover:bg-hover">
-                <button onClick={() => onOpenBot(id)} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left">
-                  <BotAvatar botId={id} size={32} statusDot />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-medium">{b?.name ?? "Bot"}</span>
-                    <span className="block truncate text-[12px] text-muted">{b?.role || b?.description}</span>
-                  </span>
-                  <ChevronRight className="size-4 text-muted" />
-                </button>
-                {memberIds.length > 1 ? (
-                  <button
-                    aria-label="Entfernen"
-                    onClick={() => update({ botIds: memberIds.filter((x) => x !== id) })}
-                    className="inline-flex size-7 items-center justify-center rounded-full text-muted opacity-0 group-hover/m:opacity-100 hover:bg-press hover:text-fg"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                ) : null}
-              </div>
+              <ListRow
+                key={id}
+                onClick={() => onOpenBot(id)}
+                leading={<BotAvatar botId={id} size={32} statusDot />}
+                title={b?.name ?? "Bot"}
+                subtitle={b?.role || b?.description}
+                trailing={
+                  <>
+                    {memberIds.length > 1 ? (
+                      <HoverActions>
+                        <IconButton label="Aus der Gruppe entfernen" size="sm" onClick={() => update({ botIds: memberIds.filter((x) => x !== id) })}>
+                          <X />
+                        </IconButton>
+                      </HoverActions>
+                    ) : null}
+                    <ChevronRight className="size-4 text-muted" />
+                  </>
+                }
+              />
             );
           })}
         </div>
-      </div>
+      </section>
 
-      <Button variant="danger-ghost" size="sm" onClick={() => setConfirm(true)}>
-        <Trash2 className="size-4" /> Gruppe löschen
-      </Button>
+      <div className="border-t border-border pt-4">
+        <Button variant="danger-ghost" size="sm" onClick={() => setConfirm(true)}>
+          <Trash2 className="size-4" /> Gruppe löschen
+        </Button>
+      </div>
       <Confirm open={confirm} onOpenChange={setConfirm} title={`Gruppe „${c.title}“ löschen?`} description="Der Verlauf wird entfernt. Die Bots bleiben erhalten." confirmLabel="Löschen" danger onConfirm={remove} />
     </div>
   );

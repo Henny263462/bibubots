@@ -8,9 +8,10 @@ import { useApp } from '@/lib/store';
 import { space, useColors } from '@/lib/theme';
 
 import { BotAvatar, GroupAvatar } from './bot-avatar';
+import { Icon } from './icon';
 import { Badge, Press, Txt } from './ui';
 
-export const ChatRow = memo(function ChatRow({ conversation, onPress, onLongPress }: { conversation: Conversation; onPress: () => void; onLongPress?: () => void }) {
+export const ChatRow = memo(function ChatRow({ conversation, onPress, onLongPress }: { conversation: Conversation; onPress?: () => void; onLongPress?: () => void }) {
   const c = useColors();
   const bots = useApp((s) => s.bots);
   const act = conversationActivity(useApp((s) => s.activity[conversation.id]));
@@ -32,7 +33,7 @@ export const ChatRow = memo(function ChatRow({ conversation, onPress, onLongPres
   }
 
   return (
-    <Press onPress={onPress} onLongPress={onLongPress} style={styles.row} accessibilityRole="button" accessibilityLabel={`${title}, ${preview}${unread ? `, ${unread} ungelesen` : ''}`}>
+    <Press onPress={onPress} onLongPress={onLongPress} style={styles.row} accessibilityRole="button" accessibilityLabel={`${title}${conversation.pinnedAt ? ', angeheftet' : ''}, ${preview}${unread ? `, ${unread} ungelesen` : ''}`}>
       {conversation.kind === 'group' ? (
         <GroupAvatar appearances={members.slice(0, 2).map((b) => b.appearance)} size={54} />
       ) : (
@@ -56,6 +57,11 @@ export const ChatRow = memo(function ChatRow({ conversation, onPress, onLongPres
           <Txt variant="small" muted={!live} numberOfLines={2} style={{ flex: 1, fontStyle: live ? 'italic' : 'normal' }}>
             {preview}
           </Txt>
+          {conversation.pinnedAt && !conversation.archived ? (
+            <View accessibilityLabel="Angeheftet" style={styles.pin}>
+              <Icon name="pin" size={14} color={c.muted} strokeWidth={2} />
+            </View>
+          ) : null}
           <Badge count={unread} />
         </View>
       </View>
@@ -67,4 +73,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: space.lg },
   body: { flex: 1, minWidth: 0, paddingVertical: 12, paddingRight: space.lg, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  pin: { transform: [{ rotate: '45deg' }] },
 });

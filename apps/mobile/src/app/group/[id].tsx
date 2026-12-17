@@ -6,6 +6,7 @@ import { Alert, KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { BotAvatar, GroupAvatar } from '@/components/bot-avatar';
 import { Button, Empty, Field, Header, Row, Section, Segmented, ToggleRow, Txt } from '@/components/ui';
 import { conversationBots } from '@/lib/bots';
+import { haptic } from '@/lib/haptics';
 import { api, errorText } from '@/lib/session';
 import { showToast, upsertConversation, useApp } from '@/lib/store';
 import { space, useColors } from '@/lib/theme';
@@ -31,6 +32,7 @@ export default function GroupScreen() {
   async function patch(body: RouteBody<'PATCH /api/conversations/:id'>) {
     try {
       upsertConversation(await api().call('PATCH /api/conversations/:id', { params: { id }, body }));
+      haptic.success();
     } catch (e) {
       showToast('error', errorText(e));
     }
@@ -43,6 +45,7 @@ export default function GroupScreen() {
         text: 'Löschen',
         style: 'destructive',
         onPress: async () => {
+          haptic.warn();
           try {
             await api().call('DELETE /api/conversations/:id', { params: { id } });
             router.dismissTo('/');

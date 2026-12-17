@@ -54,6 +54,21 @@ describe("auth bootstrap", () => {
     expect((await admin.get("/api/admin/users")).body).toHaveLength(1);
   });
 
+  it("passkeys: plugin endpoints with the app host as relying party", async () => {
+    const token = await signIn(env.app, "papa@example.de");
+    const auth = api(env.app, token);
+    const list = await auth.get("/api/auth/passkey/list-user-passkeys");
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual([]);
+    const opts = await auth.get("/api/auth/passkey/generate-register-options?name=Laptop");
+    expect(opts.status).toBe(200);
+    expect(opts.body.rp).toEqual({ id: "localhost", name: "BibuBots" });
+    expect(opts.body.challenge).toBeTruthy();
+    expect((await api(env.app, "invalid").get("/api/auth/passkey/list-user-passkeys")).status).toBe(401);
+    const signInOpts = await env.app.request("/api/auth/passkey/generate-authenticate-options", { headers: { origin: "http://localhost" } });
+    expect(signInOpts.status).toBe(200);
+  });
+
   it("rejects unauthenticated requests with JSON errors", async () => {
     const res = await api(env.app, "invalid").get("/api/bots");
     expect(res.status).toBe(401);

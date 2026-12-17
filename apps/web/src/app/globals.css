@@ -20,7 +20,7 @@
   --overlay: rgba(10, 10, 10, 0.28);
   --shadow-pop: 0 12px 32px -8px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.05);
   --titlebar-h: 0px;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --bubble-bot: #f7f7f7;
   --bubble-bot-border: transparent;
   --bubble-code: #eeeeee;
@@ -292,6 +292,21 @@ textarea:focus-visible {
   background: var(--bubble-bot);
   box-shadow: inset 0 0 0 1px var(--bubble-bot-border);
 }
+/* My messages: inverted (black bubble in light mode, white in dark mode). */
+.bubble-user {
+  background: var(--fg);
+  color: var(--bg);
+}
+.bubble-user ::selection,
+.bubble-user::selection {
+  background: color-mix(in srgb, var(--bg) 32%, transparent);
+}
+.bubble .md {
+  line-height: 1.45;
+}
+.bubble .md > * + * {
+  margin-top: 0.55em;
+}
 .bubble .md :not(pre) > code {
   background: var(--bubble-code);
 }
@@ -305,18 +320,6 @@ textarea:focus-visible {
 .bubble .md th {
   background: var(--bubble-code);
 }
-/* Room for the time in the bottom-right corner of the last bubble (WhatsApp style). */
-.meta-spacer > .md > p:last-child::after {
-  content: "";
-  display: inline-block;
-  width: 40px;
-}
-.meta-spacer > .md:not(:has(> p:last-child))::after {
-  content: "";
-  display: block;
-  height: 14px;
-}
-
 /* Streaming caret */
 .streaming-caret > .md > :last-child::after,
 .streaming-caret > .caret-host::after {
@@ -476,7 +479,7 @@ textarea:focus-visible {
     0 0 / 200% 100% repeat-x;
   -webkit-background-clip: text;
   background-clip: text;
-  animation: text-shimmer 2.4s linear infinite;
+  animation: text-shimmer 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 @keyframes text-shimmer {
   from {
@@ -518,16 +521,16 @@ textarea:focus-visible {
 
 /* ---------- Radix overlay animations (short, ease-out, no overshoot) ---------- */
 .anim-overlay[data-state="open"] {
-  animation: fade-in 180ms var(--ease-out);
+  animation: fade-in 150ms var(--ease-out);
 }
 .anim-overlay[data-state="closed"] {
-  animation: fade-out 120ms ease-in forwards;
+  animation: fade-out 110ms var(--ease-out) forwards;
 }
 .anim-dialog[data-state="open"] {
-  animation: dialog-in 200ms var(--ease-out);
+  animation: dialog-in 170ms var(--ease-out);
 }
 .anim-dialog[data-state="closed"] {
-  animation: dialog-out 120ms ease-in forwards;
+  animation: dialog-out 110ms var(--ease-out) forwards;
 }
 .anim-pop {
   transform-origin: var(--radix-popper-transform-origin, var(--radix-dropdown-menu-content-transform-origin, center));
@@ -535,22 +538,22 @@ textarea:focus-visible {
 .anim-pop[data-state="open"],
 .anim-pop[data-state="delayed-open"],
 .anim-pop[data-state="instant-open"] {
-  animation: pop-in 140ms var(--ease-out);
+  animation: pop-in 130ms var(--ease-out);
 }
 .anim-pop[data-state="closed"] {
-  animation: pop-out 100ms ease-in forwards;
+  animation: pop-out 90ms var(--ease-out) forwards;
 }
 .anim-sheet-right[data-state="open"] {
-  animation: sheet-right-in 220ms var(--ease-out);
+  animation: sheet-right-in 180ms var(--ease-out);
 }
 .anim-sheet-right[data-state="closed"] {
-  animation: sheet-right-out 160ms ease-in forwards;
+  animation: sheet-right-out 130ms var(--ease-out) forwards;
 }
 .anim-sheet-left[data-state="open"] {
-  animation: sheet-left-in 220ms var(--ease-out);
+  animation: sheet-left-in 180ms var(--ease-out);
 }
 .anim-sheet-left[data-state="closed"] {
-  animation: sheet-left-out 160ms ease-in forwards;
+  animation: sheet-left-out 130ms var(--ease-out) forwards;
 }
 @keyframes fade-in {
   from {
@@ -617,19 +620,6 @@ textarea:focus-visible {
     transform: translateX(-24px);
     opacity: 0;
   }
-}
-@keyframes reaction-pop {
-  from {
-    transform: scale(0.8);
-    opacity: 0.4;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-.reaction-pop {
-  animation: reaction-pop 180ms var(--ease-out);
 }
 @keyframes msg-in {
   from {

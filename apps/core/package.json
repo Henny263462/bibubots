@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@better-auth/passkey": "^1.7.30",
     "@bibubots/avatar": "workspace:*",
     "@bibubots/shared": "workspace:*",
     "@electric-sql/pglite": "^0.6.3",

@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Textarea } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
-import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { qk } from "@/lib/queries";
 import { errorMessage, formatListTime } from "@/lib/utils";
+import { EmptyState, LoadingState, TabToolbar } from "./panel-ui";
 
 function MemoryItem({ memory, onSaved, onDeleted }: { memory: Memory; onSaved: (m: Memory) => void; onDeleted: (id: string) => void }) {
   const [editing, setEditing] = useState(false);
@@ -41,7 +41,7 @@ function MemoryItem({ memory, onSaved, onDeleted }: { memory: Memory; onSaved: (
   };
 
   return (
-    <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="group/mem rounded-2xl border border-border p-3">
+    <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="group/mem rounded-xl px-3 py-2.5 transition-colors duration-[120ms] hover:bg-hover has-[textarea]:bg-surface">
       {editing ? (
         <div className="space-y-2">
           <Textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} className="min-h-24 text-[13px]" />
@@ -57,7 +57,7 @@ function MemoryItem({ memory, onSaved, onDeleted }: { memory: Memory; onSaved: (
       ) : (
         <>
           <p className="selectable text-[13px] leading-relaxed whitespace-pre-wrap">{memory.content}</p>
-          <div className="mt-2 flex items-center gap-1.5">
+          <div className="mt-1.5 flex min-h-7 items-center gap-1.5">
             {memory.tags.map((t) => (
               <span key={t} className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
                 {t}
@@ -112,9 +112,22 @@ export function MemoryTab({ botId }: { botId: string }) {
     }
   };
 
+  const total = q.data?.length ?? 0;
+  const addButton = (
+    <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+      <Plus className="size-3.5" /> Erinnerung hinzufügen
+    </Button>
+  );
+
   return (
-    <div className="scroll-area h-full space-y-3 px-4 py-3">
-      <div className="flex items-center gap-2">
+    <div className="flex h-full flex-col">
+      <TabToolbar
+        action={
+          <IconButton label="Erinnerung hinzufügen" size="sm" variant="outline" onClick={() => setAdding((v) => !v)}>
+            <Plus />
+          </IconButton>
+        }
+      >
         <Segmented
           value={scope}
           onChange={setScope}
@@ -123,50 +136,59 @@ export function MemoryTab({ botId }: { botId: string }) {
             { value: "shared", label: "Gemeinsam" },
           ]}
         />
-        <div className="flex-1" />
-        <IconButton label="Erinnerung hinzufügen" size="sm" onClick={() => setAdding((v) => !v)}>
-          <Plus />
-        </IconButton>
-      </div>
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Gedächtnis durchsuchen" className="h-8 w-full rounded-full bg-surface pr-3 pl-8 text-[13px] placeholder:text-muted" />
-      </div>
-      <AnimatePresence initial={false}>
-        {adding ? (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-            <div className="space-y-2 rounded-2xl border border-border p-3">
-              <Textarea autoFocus value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Was soll sich der Bot merken?" className="min-h-20 text-[13px]" />
-              <div className="flex justify-end gap-1.5">
-                <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
-                  <X className="size-3.5" /> Abbrechen
-                </Button>
-                <Button size="sm" variant="primary" loading={busy} disabled={!newText.trim()} onClick={add}>
-                  Merken
-                </Button>
-              </div>
-            </div>
-          </motion.div>
+      </TabToolbar>
+      <div className="scroll-area min-h-0 flex-1 space-y-2 px-2 pb-4">
+        {total > 0 ? (
+          <div className="relative px-2">
+            <Search className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Gedächtnis durchsuchen"
+              aria-label="Gedächtnis durchsuchen"
+              className="h-9 w-full rounded-full border border-transparent bg-surface pr-3 pl-8 text-[13px] transition-[border-color] duration-[120ms] placeholder:text-muted focus:border-border"
+            />
+          </div>
         ) : null}
-      </AnimatePresence>
-      {q.isLoading ? (
-        <div className="flex justify-center py-10 text-muted">
-          <Spinner className="size-5" />
-        </div>
-      ) : list.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-[13px] text-muted">
-          <Brain className="size-5" />
-          {term ? "Nichts gefunden." : "Noch keine Erinnerungen."}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <AnimatePresence initial={false}>
-            {list.map((m) => (
-              <MemoryItem key={m.id} memory={m} onSaved={(u) => setList((l) => l.map((x) => (x.id === u.id ? u : x)))} onDeleted={(id) => setList((l) => l.filter((x) => x.id !== id))} />
-            ))}
-          </AnimatePresence>
-        </div>
-      )}
+        <AnimatePresence initial={false}>
+          {adding ? (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.16 }} className="overflow-hidden px-2">
+              <div className="space-y-2 rounded-2xl border border-border p-3">
+                <Textarea autoFocus value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Was soll sich der Bot merken?" className="min-h-20 text-[13px]" />
+                <div className="flex justify-end gap-1.5">
+                  <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+                    <X className="size-3.5" /> Abbrechen
+                  </Button>
+                  <Button size="sm" variant="primary" loading={busy} disabled={!newText.trim()} onClick={add}>
+                    Merken
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+        {q.isLoading ? (
+          <LoadingState />
+        ) : list.length === 0 ? (
+          term ? (
+            <EmptyState icon={<Search />} text="Keine Erinnerung passt zu deiner Suche." />
+          ) : adding ? null : (
+            <EmptyState
+              icon={<Brain />}
+              text={scope === "bot" ? "Hier steht, was sich der Bot über dich und seine Arbeit merkt." : "Gemeinsame Erinnerungen kennen alle deine Bots."}
+              action={addButton}
+            />
+          )
+        ) : (
+          <div className="space-y-0.5">
+            <AnimatePresence initial={false}>
+              {list.map((m) => (
+                <MemoryItem key={m.id} memory={m} onSaved={(u) => setList((l) => l.map((x) => (x.id === u.id ? u : x)))} onDeleted={(id) => setList((l) => l.filter((x) => x.id !== id))} />
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

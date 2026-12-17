@@ -19,12 +19,13 @@ describe("tool visibility", () => {
 
   it("meta mode exposes only alwaysLoad tools + tools_search/tools_call", () => {
     const v = names(visibleTools(["web", "browser", "routines"], { mode: "meta", isTask: false }));
-    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "task_start", "task_status", "tools_call", "tools_search"].sort());
+    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "send_message", "task_start", "task_status", "tools_call", "tools_search"].sort());
   });
 
-  it("tasks cannot start tasks or decide about screens", () => {
+  it("tasks cannot start tasks, chat or decide about screens", () => {
     const v = names(callableTools(["screen"], { isTask: true }));
     expect(v).not.toContain("task_start");
+    expect(v).not.toContain("send_message");
     expect(v).not.toContain("screen_assign");
     expect(v).toContain("screen_request");
     expect(v).toContain("computer_click");
@@ -33,6 +34,9 @@ describe("tool visibility", () => {
   it("alwaysLoad tools carry the anthropic meta flag and a JSON schema", () => {
     const t = toMcpTool(TOOLS.find((x) => x.name === "task_start")!);
     expect(t._meta).toEqual({ "anthropic/alwaysLoad": true });
+    // chatting must never be deferred behind tool search
+    expect(toMcpTool(TOOLS.find((x) => x.name === "send_message")!)._meta).toEqual({ "anthropic/alwaysLoad": true });
+    expect(toMcpTool(TOOLS.find((x) => x.name === "chat_react")!)._meta).toEqual({ "anthropic/alwaysLoad": true });
     expect(t.inputSchema.type).toBe("object");
     expect(Object.keys(t.inputSchema.properties ?? {})).toContain("prompt");
     expect(toMcpTool(TOOLS.find((x) => x.name === "web_scrape")!)._meta).toBeUndefined();

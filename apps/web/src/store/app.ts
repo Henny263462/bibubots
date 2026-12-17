@@ -1,113 +1,12 @@
 "use client";
 
-import type {
-  Approval,
-  Bootstrap,
-  Bot,
-  Conversation,
-  HarnessAuthState,
-  Message,
-  MessagePart,
-  PublicInstance,
-  Screen,
-  ServerEvent,
-  Task,
-  User,
-  UserSettings,
-} from "@bibubots/shared";
+import type { Activity, AppState, PanelTab, SocketStatus } from "./types";
+import type { Approval, Message, MessagePart } from "@bibubots/shared";
 import { create } from "zustand";
-import { plainPreview } from "@/lib/utils";
+import { clearActivitySeen, createApplyEvent } from "./events";
 
-export type Activity = "thinking" | "working";
-
-export interface ConvMessages {
-  /** Chat message ids (taskId === null), sorted by createdAt. */
-  ids: string[];
-  hasMore: boolean;
-  loaded: boolean;
-}
-
-export interface LoginState {
-  loginId: string;
-  harness: string;
-  url?: string;
-  code?: string;
-  text: string;
-  needsInput: boolean;
-  done?: { ok: boolean; detail?: string };
-}
-
-export type SocketStatus = "connecting" | "open" | "closed";
-
-export type PanelTab = "profile" | "screen" | "tasks" | "memory" | "routines" | "skills" | "group";
-
-export interface AppState {
-  status: "loading" | "ready" | "error";
-  user: User | null;
-  settings: UserSettings | null;
-  instance: PublicInstance | null;
-  harnessAuth: Record<string, HarnessAuthState>;
-  bots: Record<string, Bot>;
-  conversations: Record<string, Conversation>;
-  approvals: Record<string, Approval>;
-  tasks: Record<string, Task>;
-  screens: Record<string, Screen>;
-  messages: Record<string, Message>;
-  convMessages: Record<string, ConvMessages>;
-  taskMessages: Record<string, string[]>;
-  /** Optimistic message ids → state. */
-  outbox: Record<string, "sending" | "failed">;
-  activity: Record<string, Record<string, Activity>>;
-  logins: Record<string, LoginState>;
-  socket: SocketStatus;
-  activeConversationId: string | null;
-
-  // UI
-  drafts: Record<string, string>;
-  replyTo: Record<string, string | null>;
-  panelOpen: boolean;
-  /** Overlay panel on narrow screens (not persisted). */
-  sheetOpen: boolean;
-  panelTab: PanelTab;
-  /** In group chats: which member bot the panel shows (null = group settings). */
-  panelBotId: string | null;
-  taskDrawerId: string | null;
-  /** Messages whose worklog (tool, thinking and notice steps) is open in the drawer, in order. */
-  worklogMessageIds: string[] | null;
-  createBotOpen: boolean;
-  createGroupOpen: boolean;
-
-  // actions
-  hydrate(b: Bootstrap): void;
-  applyEvent(e: ServerEvent): void;
-  setSocket(s: SocketStatus): void;
-  setActiveConversation(id: string | null): void;
-  upsertBot(b: Bot): void;
-  removeBot(id: string): void;
-  upsertConversation(c: Conversation): void;
-  removeConversation(id: string): void;
-  upsertApproval(a: Approval): void;
-  upsertTask(t: Task): void;
-  upsertScreen(s: Screen): void;
-  upsertMessages(list: Message[], opts?: { conversationId?: string; hasMore?: boolean; older?: boolean; replace?: boolean }): void;
-  upsertMessage(m: Message): void;
-  removeMessage(id: string): void;
-  setTaskMessages(taskId: string, list: Message[]): void;
-  addOptimistic(m: Message): void;
-  resolveOptimistic(localId: string, real: Message | null): void;
-  setSettings(s: UserSettings): void;
-  setDraft(conversationId: string, text: string): void;
-  setReplyTo(conversationId: string, messageId: string | null): void;
-  setPanel(p: Partial<Pick<AppState, "panelOpen" | "sheetOpen" | "panelTab" | "panelBotId">>): void;
-  openTask(id: string | null): void;
-  openWorklog(messageIds: string | string[] | null): void;
-  setCreateBotOpen(v: boolean): void;
-  setCreateGroupOpen(v: boolean): void;
-  markRead(conversationId: string): void;
-  setLogin(l: LoginState): void;
-  clearLogin(loginId: string): void;
-  reset(): void;
-}
+export type { Activity, AppState, ConvMessages, LoginState, PanelTab, SocketStatus } from "./types";
+export { previewOf } from "./events";
 
 const DRAFTS_KEY = "bibu-drafts";
 const PANEL_KEY = "bibu-panel";
@@ -132,6 +31,7 @@ function persistDrafts(drafts: Record<string, string>) {
     } catch {}
   }, 300);
 }
+
 
 const byIdMap = <T extends { id: string }>(list: T[]) => Object.fromEntries(list.map((x) => [x.id, x])) as Record<string, T>;
 
@@ -158,20 +58,6 @@ function insertSorted(ids: string[], id: string, messages: Record<string, Messag
   const next = ids.slice();
   next.splice(i, 0, id);
   return next;
-}
-
-export function previewOf(m: Message): string {
-  for (const p of m.parts) {
-    if (p.type === "text" && p.text.trim()) return plainPreview(p.text);
-  }
-  for (const p of m.parts) {
-    if (p.type === "attachment") return `📎 ${p.name}`;
-    if (p.type === "task") return "Auftrag gestartet";
-    if (p.type === "approval") return "Freigabe nötig";
-    if (p.type === "notice") return p.text;
-    if (p.type === "tool") return p.title;
-  }
-  return "";
 }
 
 const initial = () => ({
@@ -220,6 +106,8 @@ export const useApp = create<AppState>()((set, get) => {
     return { convMessages, taskMessages };
   };
 
+  const applyEvent = createApplyEvent(set, get, placeMessage);
+
   return {
     ...initial(),
 
@@ -242,145 +130,7 @@ export const useApp = create<AppState>()((set, get) => {
       });
     },
 
-    applyEvent(e) {
-      const s = get();
-      switch (e.type) {
-        case "hello":
-          return;
-        case "message.created":
-        case "message.updated": {
-          s.upsertMessage(e.message);
-          if (e.type === "message.created" && !e.message.taskId) {
-            const c = s.conversations[e.message.conversationId];
-            if (c) {
-              const mine = e.message.author.kind === "user";
-              const active = s.activeConversationId === c.id && typeof document !== "undefined" && document.visibilityState === "visible";
-              s.upsertConversation({
-                ...c,
-                lastMessageAt: e.message.createdAt,
-                lastMessagePreview: previewOf(e.message) || c.lastMessagePreview,
-                unread: mine || active ? c.unread : c.unread + 1,
-              });
-            }
-          }
-          if (e.type === "message.updated" && e.message.status !== "streaming" && e.message.author.kind === "bot" && !e.message.taskId) {
-            const c = s.conversations[e.message.conversationId];
-            const preview = previewOf(e.message);
-            if (c && preview && c.lastMessageAt && Date.parse(e.message.createdAt) >= Date.parse(c.lastMessageAt)) {
-              s.upsertConversation({ ...c, lastMessagePreview: preview });
-            }
-          }
-          return;
-        }
-        case "message.delta": {
-          set((st) => {
-            let m = st.messages[e.messageId];
-            if (!m) {
-              const c = st.conversations[e.conversationId];
-              m = {
-                id: e.messageId,
-                conversationId: e.conversationId,
-                taskId: null,
-                author: { kind: "bot", id: c?.botId ?? null },
-                replyToId: null,
-                parts: [],
-                reactions: [],
-                status: "streaming",
-                createdAt: new Date().toISOString(),
-              };
-            }
-            const parts = m.parts.slice();
-            while (parts.length <= e.partIndex) parts.push({ type: e.partType, text: "" });
-            const p = parts[e.partIndex]!;
-            if (p.type === "text" || p.type === "thinking") parts[e.partIndex] = { ...p, text: p.text + e.text };
-            else parts[e.partIndex] = { type: e.partType, text: e.text };
-            const next = { ...m, parts, status: "streaming" as const };
-            const messages = { ...st.messages, [next.id]: next };
-            return { messages, ...placeMessage(st, next, messages) };
-          });
-          return;
-        }
-        case "message.deleted":
-          s.removeMessage(e.messageId);
-          return;
-        case "reactions.changed": {
-          const m = s.messages[e.messageId];
-          if (m) set((st) => ({ messages: { ...st.messages, [m.id]: { ...m, reactions: e.reactions } } }));
-          return;
-        }
-        case "conversation.updated":
-          s.upsertConversation(e.conversation);
-          return;
-        case "conversation.deleted":
-          s.removeConversation(e.conversationId);
-          return;
-        case "bot.updated":
-          s.upsertBot(e.bot);
-          return;
-        case "bot.deleted":
-          s.removeBot(e.botId);
-          return;
-        case "task.updated":
-          s.upsertTask(e.task);
-          return;
-        case "approval.updated":
-          s.upsertApproval(e.approval);
-          return;
-        case "routine.updated":
-          // routines live in react-query; the realtime hook invalidates them.
-          return;
-        case "screen.updated":
-          s.upsertScreen(e.screen);
-          return;
-        case "screen.deleted":
-          set((st) => {
-            if (!st.screens[e.screenId]) return st;
-            const screens = { ...st.screens };
-            delete screens[e.screenId];
-            return { screens };
-          });
-          return;
-        case "harness.auth":
-          set((st) => ({ harnessAuth: { ...st.harnessAuth, ...Object.fromEntries(e.states.map((h) => [h.harness, h])) } }));
-          return;
-        case "harness.login.prompt": {
-          const prev = s.logins[e.loginId];
-          s.setLogin({
-            loginId: e.loginId,
-            harness: e.harness,
-            text: e.text,
-            needsInput: e.needsInput,
-            url: e.url ?? prev?.url,
-            code: e.code ?? prev?.code,
-          });
-          return;
-        }
-        case "harness.login.done": {
-          const prev = s.logins[e.loginId];
-          s.setLogin({
-            loginId: e.loginId,
-            harness: e.harness,
-            text: prev?.text ?? "",
-            needsInput: false,
-            url: prev?.url,
-            code: prev?.code,
-            done: { ok: e.ok, detail: e.detail },
-          });
-          return;
-        }
-        case "bot.activity":
-          set((st) => {
-            const conv = { ...(st.activity[e.conversationId] ?? {}) };
-            if (e.activity === "idle") delete conv[e.botId];
-            else conv[e.botId] = e.activity;
-            return { activity: { ...st.activity, [e.conversationId]: conv } };
-          });
-          return;
-        case "toast":
-          // handled by the realtime hook (sonner)
-          return;
-      }
-    },
+    applyEvent,
 
     setSocket(socket) {
       set({ socket });
@@ -557,6 +307,7 @@ export const useApp = create<AppState>()((set, get) => {
     },
 
     reset() {
+      clearActivitySeen();
       set({ ...initial(), status: "loading" });
     },
   };

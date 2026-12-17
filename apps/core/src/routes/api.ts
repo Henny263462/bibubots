@@ -129,6 +129,8 @@ export function registerApiRoutes(app: Hono<AppEnv>, core: Core) {
     const set: Record<string, unknown> = {};
     if (body.title !== undefined) set.title = body.title;
     if (body.archived !== undefined) set.archivedAt = body.archived ? (conv.archivedAt ?? new Date()) : null;
+    if (body.pinned !== undefined) set.pinnedAt = body.pinned ? (conv.pinnedAt ?? new Date()) : null;
+    if (body.archived === true) set.pinnedAt = null;
     if (body.settings) {
       const cur = (conv.settings ?? {}) as Record<string, unknown>;
       set.settings = {
@@ -226,7 +228,10 @@ export function registerApiRoutes(app: Hono<AppEnv>, core: Core) {
     const msg = await core.chat.messageRow(params.id!);
     if (!msg) throw notFound("Nachricht");
     await core.chat.conversationRow(user.id, msg.conversationId);
-    return core.chat.toggleReaction(msg, { kind: "user", id: user.id }, body.emoji, user.id);
+    const list = await core.chat.toggleReaction(msg, { kind: "user", id: user.id }, body.emoji, user.id);
+    const added = list.some((r) => r.emoji === body.emoji && r.actor.kind === "user" && r.actor.id === user.id);
+    if (added) core.orchestrator.onUserReaction(user.id, msg, body.emoji);
+    return list;
   });
 
   route("DELETE /api/messages/:id", async ({ user, params }) => {

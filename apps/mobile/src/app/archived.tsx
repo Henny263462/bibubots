@@ -1,9 +1,7 @@
-import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { FlatList, View } from 'react-native';
 
-import { openChatMenu } from '@/components/chat-menu';
-import { ChatRow } from '@/components/chat-row';
+import { ChatListRow } from '@/components/chat-list-row';
 import { Empty, Header, Txt } from '@/components/ui';
 import { useApp } from '@/lib/store';
 import { space, useColors } from '@/lib/theme';
@@ -21,7 +19,7 @@ export default function ArchivedScreen() {
       <FlatList
         data={list}
         keyExtractor={(x) => x.id}
-        renderItem={({ item }) => <ChatRow conversation={item} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })} onLongPress={() => openChatMenu(item)} />}
+        renderItem={({ item }) => <ChatListRow conversation={item} />}
         ListHeaderComponent={
           list.length ? (
             <Txt variant="small" muted style={{ padding: space.lg, paddingBottom: space.sm }}>

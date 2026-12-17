@@ -72,7 +72,7 @@ export function StatusLine({ text }: { text: string }) {
   const a = useAnimatedStyle(() => ({ opacity: pulse.get() }));
   return (
     <Animated.View style={[styles.line, a]} accessibilityLiveRegion="polite" accessibilityLabel={text}>
-      <Animated.Text key={text} entering={reduced ? undefined : FadeIn.duration(motion.base)} numberOfLines={1} style={[styles.text, { color: c.muted }]}>
+      <Animated.Text key={text} entering={reduced ? undefined : FadeIn.duration(motion.base).easing(motion.ease)} numberOfLines={1} style={[styles.text, { color: c.muted }]}>
         {text}
       </Animated.Text>
     </Animated.View>

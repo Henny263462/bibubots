@@ -50,6 +50,25 @@ RUN apt-get update \
  && locale-gen \
  && rm -rf /var/lib/apt/lists/*
 
+# ---- Box page: persistent XFCE desktop on display :0 (box-agent boxspace/desktop.ts) ------------
+# Minimal XFCE without recommends (~60 MB layer, GTK comes with Chromium already). Dark defaults live in
+# /etc/xdg (system xfconf defaults), so the panel never asks for a first-start layout and per-person
+# changes persist in ~/.config/xfce4 on the home volume. German translations only for these packages
+# (the slim base image drops /usr/share/locale).
+RUN printf "path-include /usr/share/locale/de/*\n" > /etc/dpkg/dpkg.cfg.d/zz-bibu-locale-de \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends \
+      xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings xfconf thunar xfce4-terminal \
+      dbus-x11 adwaita-icon-theme \
+ && rm -rf /var/lib/apt/lists/*
+COPY box/desktop/xsettings.xml box/desktop/xfwm4.xml box/desktop/xfce4-panel.xml box/desktop/xfce4-desktop.xml \
+     box/desktop/xfce4-session.xml box/desktop/xfce4-terminal.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/
+COPY box/desktop/xfce4-panel.xml /etc/xdg/xfce4/panel/default.xml
+COPY box/desktop/chromium-flags /etc/chromium.d/bibu
+RUN chmod 644 /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/*.xml /etc/xdg/xfce4/panel/default.xml /etc/chromium.d/bibu \
+ && sed -i "s/\r$//" /etc/chromium.d/bibu
+# ---- end box page desktop -----------------------------------------------------------------------
+
 # The node image ships user "node" with uid 1000; the box user is bibu (uid/gid 1000).
 RUN userdel -r node 2>/dev/null || true; groupdel node 2>/dev/null || true; \
     groupadd -g 1000 bibu \
@@ -93,7 +112,8 @@ USER bibu
 WORKDIR /home/bibu
 
 # websockify ports for screens (display N -> 6080+N), reachable only on the box network.
-EXPOSE 6081-6099
+# 6080 = the person's desktop (display :0, box page).
+EXPOSE 6080-6099
 
 # tini (exec'd by the entrypoint) reaps X11/Chromium/harness children; no root at runtime (cap_drop: ALL).
 ENTRYPOINT ["/usr/local/bin/bibu-entrypoint"]

@@ -3,10 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { ScrollView, View } from 'react-native';
 
 import { EFFORT_LABEL } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
 import { qk } from '@/lib/query';
 import { api } from '@/lib/session';
 import { useApp } from '@/lib/store';
-import { space } from '@/lib/theme';
+import { space, useColors } from '@/lib/theme';
+
+import { HarnessLogo } from './harness-logo';
 
 import { Chip, Spinner, Txt } from './ui';
 
@@ -18,6 +21,7 @@ export interface ModelValue {
 
 /** Harness → model → effort chips. Models come from GET /api/harness/:id/models. */
 export function ModelPicker({ value, onChange }: { value: ModelValue; onChange: (v: ModelValue) => void }) {
+  const c = useColors();
   const instance = useApp((s) => s.instance);
   const auth = useApp((s) => s.harnessAuth);
   const harnesses = (instance?.harnesses ?? []).filter((h) => h.enabled);
@@ -40,7 +44,18 @@ export function ModelPicker({ value, onChange }: { value: ModelValue; onChange: 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {harnesses.map((h) => {
             const ready = auth.find((a) => a.harness === h.id)?.status === 'ready';
-            return <Chip key={h.id} label={ready ? h.label : `${h.label} (nicht verbunden)`} selected={h.id === harness} onPress={() => onChange({ harness: h.id, model: undefined, effort: undefined })} />;
+            return (
+              <Chip
+                key={h.id}
+                label={ready ? h.label : `${h.label} (nicht verbunden)`}
+                left={<HarnessLogo harnessId={h.id} size={15} color={h.id === harness ? c.onAccent : c.text} />}
+                selected={h.id === harness}
+                onPress={() => {
+                  haptic.select();
+                  onChange({ harness: h.id, model: undefined, effort: undefined });
+                }}
+              />
+            );
           })}
           {harnesses.length === 0 ? <Txt muted>Keine Harnesses aktiv.</Txt> : null}
         </View>
@@ -54,7 +69,10 @@ export function ModelPicker({ value, onChange }: { value: ModelValue; onChange: 
         ) : list.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             {list.map((m) => (
-              <Chip key={m.id} label={m.isDefault ? `${m.label} · Standard` : m.label} selected={m.id === value.model || (!value.model && !!m.isDefault)} onPress={() => onChange({ ...value, harness, model: m.id })} />
+              <Chip key={m.id} label={m.isDefault ? `${m.label} · Standard` : m.label} selected={m.id === value.model || (!value.model && !!m.isDefault)} onPress={() => {
+                  haptic.select();
+                  onChange({ ...value, harness, model: m.id });
+                }} />
             ))}
           </ScrollView>
         ) : (
@@ -69,7 +87,10 @@ export function ModelPicker({ value, onChange }: { value: ModelValue; onChange: 
         </Txt>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {efforts.map((e) => (
-            <Chip key={e} small label={EFFORT_LABEL[e] ?? e} selected={value.effort === e} onPress={() => onChange({ ...value, harness, effort: value.effort === e ? undefined : e })} />
+            <Chip key={e} small label={EFFORT_LABEL[e] ?? e} selected={value.effort === e} onPress={() => {
+                haptic.select();
+                onChange({ ...value, harness, effort: value.effort === e ? undefined : e });
+              }} />
           ))}
         </View>
       </View>

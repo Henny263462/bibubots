@@ -31,6 +31,18 @@ const Ref = z.object({
 export const TOOLS = [
   // ---- chat ----
   def({
+    name: "send_message",
+    group: "chat",
+    risk: "write",
+    alwaysLoad: true,
+    description:
+      "Reply in the current chat: posts one finished chat message to the person right away. The only way the person sees anything from you – your normal text is a private note. Short (markdown ok), one thought per message; call several times for several messages. replyTo quotes a message (short ref like \"#a1b2\").",
+    input: z.object({
+      text: z.string().min(1).max(8000).describe("Message text (markdown), short"),
+      replyTo: z.string().optional().describe("Message to quote: short ref \"#a1b2\" or full id"),
+    }),
+  }),
+  def({
     name: "chat_react",
     group: "chat",
     risk: "write",
@@ -44,7 +56,7 @@ export const TOOLS = [
     risk: "write",
     alwaysLoad: true,
     description:
-      "Send a message to another bot of the same person (bot-to-bot) or post into a conversation/group you are a member of. Your normal reply in the current chat does not need this tool.",
+      "Write into ANOTHER chat: a direct message to another bot of the same person (bot-to-bot) or a post into a different conversation/group you are a member of. To reply in the current chat use send_message instead.",
     input: z.object({
       to: z.object({ kind: z.enum(["bot", "conversation"]), id: z.string() }),
       text: z.string().min(1),

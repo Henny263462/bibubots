@@ -8,12 +8,12 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
 import { BotAvatar } from '@/components/bot-avatar';
 import { ModelPicker, type ModelValue } from '@/components/model-picker';
-import { Button, Field, Header, Press, Spinner, Txt } from '@/components/ui';
+import { Button, Field, Header, InputRow, Press, Section, Spinner, Txt } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { qk } from '@/lib/query';
 import { api, errorText } from '@/lib/session';
 import { showToast, upsertBot, upsertConversation } from '@/lib/store';
-import { motion, radius, space, useColors } from '@/lib/theme';
+import { motion, space, useColors } from '@/lib/theme';
 
 export default function NewBotScreen() {
   const c = useColors();
@@ -122,21 +122,32 @@ export default function NewBotScreen() {
           )}
         </View>
 
-        <Animated.View layout={LinearTransition.duration(motion.base)} style={{ gap: space.lg }}>
-          <Press onPress={() => setAppearance(randomAppearance(`${Date.now()}`))} style={{ alignSelf: 'center', alignItems: 'center', gap: 6 }} accessibilityLabel="Aussehen würfeln">
+        <Animated.View layout={LinearTransition.duration(motion.base).easing(motion.ease)} style={{ gap: space.lg }}>
+          <Press
+            onPress={() => {
+              haptic.light();
+              setAppearance(randomAppearance(`${Date.now()}`));
+            }} style={{ alignSelf: 'center', alignItems: 'center', gap: 6 }} accessibilityLabel="Aussehen würfeln">
             <BotAvatar appearance={appearance} size={104} />
             <Txt variant="tiny" muted>
               Tippen zum Würfeln
             </Txt>
           </Press>
-          <Field label="Name" value={name} onChangeText={setName} placeholder="z. B. Postbote" maxLength={40} />
-          <Field label="Rolle" value={role} onChangeText={setRole} placeholder="z. B. Postfach" maxLength={60} />
-          <Field label="Beschreibung" value={description} onChangeText={setDescription} multiline maxLength={500} placeholder="Was soll der Bot für dich tun?" />
-          <Press onPress={() => setAdvanced((a) => !a)} style={{ paddingVertical: 4 }}>
+          <Section>
+            <InputRow first label="Name" value={name} onChangeText={setName} placeholder="z. B. Postbote" maxLength={40} />
+            <InputRow label="Rolle" value={role} onChangeText={setRole} placeholder="z. B. Postfach" maxLength={60} />
+            <InputRow label="Beschreibung" value={description} onChangeText={setDescription} multiline maxLength={500} placeholder="Was soll der Bot für dich tun?" />
+          </Section>
+          <Press
+            onPress={() => {
+              haptic.select();
+              setAdvanced((a) => !a);
+            }}
+            style={{ paddingVertical: 10, minHeight: 44 }}>
             <Txt weight="600">{advanced ? 'Weniger Optionen' : 'Anweisungen, Harness und Modell …'}</Txt>
           </Press>
           {advanced ? (
-            <Animated.View entering={FadeIn.duration(motion.base)} style={{ gap: space.lg }}>
+            <Animated.View entering={FadeIn.duration(motion.base).easing(motion.ease)} style={{ gap: space.lg }}>
               <Field label="Anweisungen" value={instructions} onChangeText={setInstructions} multiline style={{ minHeight: 160 }} placeholder="Wie soll der Bot arbeiten?" />
               <ModelPicker value={model} onChange={setModel} />
             </Animated.View>
@@ -151,7 +162,7 @@ export default function NewBotScreen() {
 function TemplateCard({ title, subtitle, appearance, selected, onPress }: { title: string; subtitle: string; appearance: Partial<BotAppearance>; selected: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Press onPress={onPress} style={[styles.card, { borderColor: selected ? c.text : c.line, backgroundColor: selected ? c.surface : c.bg }]} accessibilityState={{ selected }}>
+    <Press onPress={onPress} style={[styles.card, { borderColor: selected ? c.text : 'transparent', backgroundColor: c.surface }]} accessibilityState={{ selected }}>
       <BotAvatar appearance={appearance} size={56} animated={selected} />
       <Txt weight="600" numberOfLines={1}>
         {title}
@@ -164,5 +175,5 @@ function TemplateCard({ title, subtitle, appearance, selected, onPress }: { titl
 }
 
 const styles = StyleSheet.create({
-  card: { width: 112, borderRadius: radius.card, borderWidth: 1, alignItems: 'center', padding: 12, gap: 4 },
+  card: { width: 112, borderRadius: 20, borderWidth: 1.5, alignItems: 'center', padding: 12, gap: 4 },
 });

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, Pencil, Plus, Power, RotateCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AdminStorageTab } from "@/components/admin/storage-tab";
 import { PageFrame, Row, SettingsSection } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -193,6 +194,7 @@ const LIMIT_FIELDS: { key: keyof Limits; label: string; hint: string }[] = [
   { key: "taskBudgetSeconds", label: "Laufzeit pro Auftrag", hint: "Sekunden" },
   { key: "groupBotMessagesPerMinute", label: "Bot-Nachrichten pro Minute", hint: "pro Gruppe" },
   { key: "groupMaxConsecutiveBotMessages", label: "Bot-Nachrichten am Stück", hint: "ohne Menschen" },
+  { key: "boxDiskQuotaGb", label: "Speicher pro Box (GB)", hint: "Warnung ab 90 %, 0 = keins" },
 ];
 
 function InstanceTab() {
@@ -455,6 +457,7 @@ export default function AdminPage() {
           <TabsTrigger value="users">Personen</TabsTrigger>
           <TabsTrigger value="instance">Instanz</TabsTrigger>
           <TabsTrigger value="status">Status</TabsTrigger>
+          <TabsTrigger value="storage">Speicher</TabsTrigger>
         </TabsList>
         <TabsContent value="users">
           <UsersTab />
@@ -464,6 +467,9 @@ export default function AdminPage() {
         </TabsContent>
         <TabsContent value="status">
           <StatusTab />
+        </TabsContent>
+        <TabsContent value="storage">
+          <AdminStorageTab />
         </TabsContent>
       </Tabs>
     </PageFrame>
