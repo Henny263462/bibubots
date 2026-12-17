@@ -19,6 +19,10 @@ services:
       CORE_INTERNAL_URL: http://bibubots-core:4000
     volumes:
       - coredata:/data
+    # Optional host port for servers without Traefik (tunnel routes /api and /mcp here, incl. WebSockets).
+    # Default: a random port on localhost only.
+    ports:
+      - "${CORE_PUBLISH:-127.0.0.1:}:4000"
     depends_on: [docker-proxy]
     networks: [bibubots, dockerapi]
 

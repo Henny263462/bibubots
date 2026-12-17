@@ -9,6 +9,10 @@ services:
     restart: unless-stopped
     environment:
       CORE_URL: http://bibubots-core:4000
+    # Optional host port for servers without Traefik (e.g. a Cloudflare tunnel straight to the LAN IP).
+    # Default: a random port on localhost only.
+    ports:
+      - "${WEB_PUBLISH:-127.0.0.1:}:3000"
     networks: [bibubots]
 
 networks:
