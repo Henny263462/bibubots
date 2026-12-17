@@ -17,13 +17,13 @@ ARG PNPM_INSTALL_FLAGS=--frozen-lockfile
 RUN npm install -g pnpm@${PNPM_VERSION} && pnpm --version
 WORKDIR /src
 COPY . .
-# Only the box-agent, its workspace deps and the root devDependencies (tsx/esbuild).
+# Only the box-agent, the connector parts (connector-agent, Proton MCP server; same image, other
+# entrypoint), their workspace deps and the root devDependencies (tsx/esbuild).
+# One install on purpose: a second, wider filtered install prunes packages and then never exits (pnpm 11).
 # No install scripts: nothing native runs here, the runtime deps are installed in stage 2.
 RUN pnpm install ${PNPM_INSTALL_FLAGS} --ignore-scripts --filter "bibubots" --filter "@bibubots/box-agent..." \
- && pnpm --filter @bibubots/box-agent run build
-# Connector container parts (same image, other entrypoint): connector-agent and the Proton MCP server.
-RUN pnpm install ${PNPM_INSTALL_FLAGS} --ignore-scripts --filter "bibubots" --filter "@bibubots/box-agent..." \
       --filter "@bibubots/connector-agent..." --filter "@bibubots/proton-mcp..." \
+ && pnpm --filter @bibubots/box-agent run build \
  && pnpm --filter @bibubots/connector-agent run build \
  && pnpm --filter @bibubots/proton-mcp run build
 
