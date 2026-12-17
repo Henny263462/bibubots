@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UiPart } from "./ui";
 
 /**
  * Domain entities shared by core, box-agent and all clients.
@@ -196,6 +197,8 @@ export const MessagePart = z.discriminatedUnion("type", [
     endedAt: z.string().optional(),
   }),
   z.object({ type: z.literal("task"), taskId: z.string() }),
+  /** Interactive card built from the shared UI library (packages/shared/src/ui.ts). */
+  UiPart,
   z.object({ type: z.literal("approval"), approvalId: z.string() }),
   /** A bot suggests installing a skill / MCP / plugin (card with "Ansehen" in the chat). */
   z.object({ type: z.literal("suggestion"), suggestionId: z.string(), catalogId: z.string(), kind: z.enum(["mcp", "skill", "plugin"]), name: z.string(), reason: z.string() }),
@@ -416,6 +419,8 @@ export const UserSettings = z.object({
    * true: tool and thinking steps are shown inline.
    */
   showToolSteps: z.boolean().default(false),
+  /** What the person tells the bots about themselves (role, company, preferences). Goes into every prompt. */
+  about: z.string().max(2000).default(""),
   notifications: z
     .object({ approvals: z.boolean().default(true), taskDone: z.boolean().default(true), botMessages: z.boolean().default(true) })
     .default({ approvals: true, taskDone: true, botMessages: true }),

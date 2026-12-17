@@ -241,6 +241,10 @@ export const useApp = create<AppState>()((set, get) => {
       get().upsertMessage(real);
     },
 
+    setUser(user) {
+      set({ user });
+    },
+
     setSettings(settings) {
       set({ settings });
     },
@@ -276,7 +280,7 @@ export const useApp = create<AppState>()((set, get) => {
     openBox(target = {}) {
       set((s) => ({ settingsTab: "box", boxTarget: { tab: target.tab ?? (target.path ? "files" : (s.boxTarget?.tab ?? "files")), path: target.path, key: (s.boxTarget?.key ?? 0) + 1 } }));
     },
-    openBotSettings(botId, tab = "profile", opts = {}) {
+    openBotSettings(botId, tab = "general", opts = {}) {
       // One settings dialog at a time: the bot dialog replaces the group dialog (and back).
       set(botId ? { botSettings: { botId, tab, fromGroupId: opts.fromGroupId }, groupSettings: null } : { botSettings: null });
     },

@@ -1,4 +1,4 @@
-import type { BotStatus, Effort, Risk, TaskStatus, ToolGroup } from "@bibubots/shared";
+import type { BotStatus, Effort, Risk, TaskStatus } from "@bibubots/shared";
 
 export const EFFORT_LABEL: Record<Effort, string> = {
   low: "Niedrig",
@@ -7,21 +7,6 @@ export const EFFORT_LABEL: Record<Effort, string> = {
   xhigh: "Sehr hoch",
   max: "Maximal",
 };
-
-/** Tool groups with German labels. `alwaysOn` groups are active for every bot and cannot be switched off. */
-export const TOOL_GROUPS: { id: ToolGroup; label: string; hint: string; alwaysOn?: boolean }[] = [
-  { id: "chat", label: "Chat", hint: "Nachrichten senden, reagieren" },
-  { id: "tasks", label: "Aufträge", hint: "Längere Arbeit im Hintergrund" },
-  { id: "memory", label: "Gedächtnis", hint: "Sich Dinge merken" },
-  { id: "routines", label: "Routinen", hint: "Zeitgesteuerte Aufgaben" },
-  { id: "skills", label: "Skills", hint: "Wiederverwendbare Abläufe" },
-  { id: "web", label: "Websuche", hint: "Suchen und Seiten lesen" },
-  { id: "browser", label: "Browser", hint: "Webseiten bedienen" },
-  { id: "screen", label: "Bildschirm", hint: "Maus und Tastatur (Computer Use)" },
-  { id: "bots", label: "Bots", hint: "Andere Bots anschreiben und erstellen" },
-  { id: "notify", label: "Benachrichtigungen", hint: "Dich per Push erreichen" },
-  { id: "extensions", label: "Erweiterungen", hint: "Passende Erweiterungen vorschlagen", alwaysOn: true },
-];
 
 export const BOT_STATUS_LABEL: Record<BotStatus, string> = {
   idle: "Bereit",

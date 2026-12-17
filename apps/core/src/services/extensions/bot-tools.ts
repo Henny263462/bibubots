@@ -54,6 +54,15 @@ export class BotTools {
     return out;
   }
 
+  /** Connected services for the system prompt: name, tool prefix and account labels. */
+  async connected(userId: string, botId: string): Promise<{ name: string; prefix: string; accounts: string[] }[]> {
+    const byExt = new Map<string, { name: string; prefix: string; accounts: string[] }>();
+    for (const t of await this.forBot(userId, botId)) {
+      if (!byExt.has(t.ext.id)) byExt.set(t.ext.id, { name: t.ext.name, prefix: t.group, accounts: t.accounts.map((a) => a.label) });
+    }
+    return [...byExt.values()];
+  }
+
   async find(userId: string, botId: string, name: string): Promise<ExternalTool | undefined> {
     return (await this.forBot(userId, botId)).find((t) => t.name === name);
   }

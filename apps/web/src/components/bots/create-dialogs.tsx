@@ -85,7 +85,6 @@ export function CreateBotDialog() {
       description: t.description,
       instructions: t.instructions,
       appearance: t.appearance,
-      toolGroups: t.toolGroups,
       templateId: t.id,
     });
 

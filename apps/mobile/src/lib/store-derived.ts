@@ -1,4 +1,4 @@
-import type { Bot, Message } from '@bibubots/shared';
+import { uiText, type Bot, type Message } from '@bibubots/shared';
 
 import type { AppState } from './app-state';
 
@@ -10,8 +10,14 @@ export function previewOf(msg: Message, bots: Record<string, Bot>): string | nul
   }
   for (const p of msg.parts) {
     switch (p.type) {
-      case 'attachment':
-        return `${prefix}📎 ${p.name}`;
+      case 'attachment': {
+        const files = msg.parts.filter((x) => x.type === 'attachment').length;
+        return `${prefix}📎 ${files > 1 ? `${files} Dateien` : p.name}`;
+      }
+      case 'ui': {
+        const line = uiText(p.blocks).split('\n').find((l) => l.trim());
+        return `${prefix}${line ? line.trim().slice(0, 140) : 'Karte'}`;
+      }
       case 'task':
         return 'Auftrag gestartet';
       case 'approval':

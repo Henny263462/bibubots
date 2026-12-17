@@ -8,19 +8,18 @@ import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/utils";
 import { useApp } from "@/store/app";
 
-export type DraftSection = "general" | "appearance" | "behavior" | "model" | "tools";
+export type DraftSection = "general" | "appearance" | "behavior" | "model";
 
 const SECTION_KEYS: Record<DraftSection, (keyof BotDraft)[]> = {
   general: ["name", "role", "description"],
   appearance: ["appearance"],
   behavior: ["instructions"],
   model: ["harness", "model", "effort"],
-  tools: ["toolGroups"],
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Local edit buffer for the profile tab. Accepts remote changes while nothing is edited. */
+/** Local edit buffer for the bot settings tabs (shared by all of them). Accepts remote changes while nothing is edited. */
 export function useProfileDraft(bot: Bot) {
   const base = useMemo(() => draftFromBot(bot), [bot]);
   const [draft, setDraft] = useState<BotDraft>(base);
@@ -65,7 +64,6 @@ export function useProfileDraft(bot: Bot) {
           harness: draft.harness,
           model: draft.model || undefined,
           effort: draft.effort ?? null,
-          toolGroups: draft.toolGroups,
         },
       });
       useApp.getState().upsertBot(updated);

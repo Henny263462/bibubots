@@ -115,7 +115,7 @@ export default function BotProfileScreen() {
           />
         </Section>
 
-        <BotAdvanced bot={bot} toolGroups={draft.toolGroups} onToolGroups={(toolGroups) => update({ toolGroups })} />
+        <BotAdvanced bot={bot} />
       </ScrollView>
 
       {dirty ? (

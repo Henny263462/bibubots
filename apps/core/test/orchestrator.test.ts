@@ -235,19 +235,15 @@ describe("orchestrator", () => {
     expect(report.params.prompt.text).toContain("12 Mails sortiert.");
     await box.emit(report.params.runId, { type: "turn.end", reason: "completed" });
   });
-  it("bots_create via MCP caps the new bot's tool groups to the creator's", async () => {
-    const creator = (await a.post("/api/bots", { name: "Chefin", toolGroups: ["bots", "web"] })).body.bot;
-    expect(creator.toolGroups).toEqual(expect.arrayContaining(["bots", "web", "chat", "tasks", "memory"]));
-    expect(creator.toolGroups).not.toContain("browser");
+  it("every bot gets every tool group, also when created by another bot via MCP", async () => {
+    const creator = (await a.post("/api/bots", { name: "Chefin", toolGroups: ["bots"] })).body.bot;
+    expect(creator.toolGroups).toEqual(expect.arrayContaining(["bots", "web", "browser", "chat", "tasks", "memory"]));
     const token = await env.core.gateway.issueToken({ userId, botId: creator.id, sessionKey: "test", conversationId: null, taskId: null, mode: "native" });
     const binding = (await env.core.gateway.authenticate(token))!;
-    const res = await env.core.gateway.callTool(binding, "bots_create", { name: "Helfer", toolGroups: ["browser", "web", "screen", "notify"] });
+    const res = await env.core.gateway.callTool(binding, "bots_create", { name: "Helfer" });
     expect(res.isError).toBe(false);
     const created = (await a.get("/api/bots")).body.find((b: { name: string }) => b.name === "Helfer");
-    expect(created.toolGroups).toContain("web");
-    expect(created.toolGroups).not.toContain("browser");
-    expect(created.toolGroups).not.toContain("screen");
-    expect(created.toolGroups).not.toContain("notify");
+    expect(created.toolGroups).toEqual(expect.arrayContaining(["web", "browser", "screen", "notify"]));
     expect(created.createdByBotId).toBe(creator.id);
   });
 });

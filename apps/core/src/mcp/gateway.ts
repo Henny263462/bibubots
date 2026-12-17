@@ -1,4 +1,4 @@
-import { MCP_SERVER_NAME, toolByName, type ToolDef, type ToolGroup, type ToolResult } from "@bibubots/shared";
+import { MCP_SERVER_NAME, toolByName, type ToolDef, type ToolResult } from "@bibubots/shared";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from "@modelcontextprotocol/sdk/types.js";
@@ -50,6 +50,8 @@ export function summarizeCall(name: string, args: Record<string, unknown>): stri
   switch (name) {
     case "send_message":
       return `Antwort im Chat: „${s(args.text)}“`;
+    case "send_ui":
+      return `Karte im Chat${args.text ? `: „${s(args.text)}“` : ""}`;
     case "chat_send":
       return `Nachricht in anderen Chat senden: „${s(args.text)}“`;
     case "bots_create":
@@ -121,7 +123,7 @@ export class Gateway {
   async listTools(b: Binding): Promise<Tool[]> {
     const bot = await this.botFor(b);
     if (!bot) return [];
-    const own = visibleTools(bot.toolGroups as ToolGroup[], { mode: b.mode, isTask: Boolean(b.taskId) }).map(toMcpTool);
+    const own = visibleTools({ mode: b.mode, isTask: Boolean(b.taskId) }).map(toMcpTool);
     // meta mode: external tools are found through tools_search.
     if (b.mode === "meta") return own;
     return [...own, ...(await this.external(b, bot)).map(externalAsMcp)];
@@ -139,7 +141,7 @@ export class Gateway {
     const bot = await this.botFor(b);
     if (!bot) return fail("Für diese Sitzung gibt es keine Werkzeuge.");
     if (await this.core.settings.killed(b.userId)) return fail("Not-Aus ist aktiv. Alle Aktionen sind gestoppt.");
-    const callable = callableTools(bot.toolGroups as ToolGroup[], { isTask: Boolean(b.taskId) });
+    const callable = callableTools({ isTask: Boolean(b.taskId) });
     if (name === "tools_search") {
       const q = z.object({ query: z.string(), limit: z.number().int().min(1).max(10).default(5) }).safeParse(args);
       if (!q.success) return fail("Ungültige Eingabe für tools_search.");
@@ -173,7 +175,7 @@ export class Gateway {
     const input = parsed.data as Record<string, unknown>;
     const conversationId = b.conversationId ?? (await this.core.chat.directConversation(bot.id))?.id ?? null;
     // Replying in the current chat is the bot's normal answer: never gated by rules.
-    if (name === "send_message") return this.execute(b, bot, def, input);
+    if (name === "send_message" || name === "send_ui") return this.execute(b, bot, def, input);
     const special = name === "bots_update_instructions";
     const blocked = await this.gate(b, bot, {
       conversationId,

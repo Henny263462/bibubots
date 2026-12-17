@@ -1,4 +1,4 @@
-import { ALWAYS_ON_GROUPS, BotAppearance, BotInput, type Bot, type Conversation, type ToolGroup } from "@bibubots/shared";
+import { ALL_TOOL_GROUPS, BotAppearance, BotInput, type Bot, type Conversation } from "@bibubots/shared";
 import { and, asc, count, eq, isNull } from "drizzle-orm";
 import type { Core } from "../core.js";
 import { bots, conversations } from "../db/schema.js";
@@ -10,7 +10,6 @@ import { BOT_TEMPLATES, heuristicName, heuristicTemplate, templateById } from ".
 const log = logger("bots");
 
 export const DEFAULT_MODEL = "default";
-export const DEFAULT_TOOL_GROUPS: ToolGroup[] = ["chat", "tasks", "memory", "web", "notify"];
 
 /** PATCH /api/bots/:id body: `effort: null` clears it, `archived` sets/clears archivedAt. */
 export type BotPatch = Partial<Omit<BotInput, "effort">> & { effort?: BotInput["effort"] | null; archived?: boolean };
@@ -60,7 +59,7 @@ export class BotService {
   async create(
     userId: string,
     raw: BotInput,
-    opts: { createdByBotId?: string; capGroups?: ToolGroup[] } = {},
+    opts: { createdByBotId?: string } = {},
   ): Promise<{ bot: BotRow; conversation: Conversation }> {
     const input = BotInput.parse(raw);
     const settings = await this.core.settings.instance();
@@ -73,12 +72,6 @@ export class BotService {
     }
     const tpl = input.templateId ? templateById(input.templateId) : undefined;
     if (input.templateId && !tpl) throw new HttpError(400, "Unbekannte Vorlage.");
-    let groups: ToolGroup[] = input.toolGroups ?? tpl?.toolGroups ?? DEFAULT_TOOL_GROUPS;
-    if (opts.capGroups) {
-      const cap = new Set<ToolGroup>([...opts.capGroups, ...ALWAYS_ON_GROUPS]);
-      groups = groups.filter((g) => cap.has(g));
-    }
-    groups = [...new Set<ToolGroup>([...ALWAYS_ON_GROUPS, ...groups])];
     const appearance = BotAppearance.parse({ ...(tpl?.appearance ?? {}), ...(input.appearance ?? {}) });
     const harness = await this.resolveHarness(input.harness);
     const [row] = await this.core.db
@@ -94,7 +87,8 @@ export class BotService {
         harness,
         model: input.model ?? DEFAULT_MODEL,
         effort: input.effort ?? null,
-        toolGroups: groups,
+        // Every bot can use every tool; the column stays for older clients.
+        toolGroups: [...ALL_TOOL_GROUPS],
         isolated: input.isolated ?? false,
         createdByBotId: opts.createdByBotId ?? null,
         status: "idle",
@@ -119,7 +113,6 @@ export class BotService {
     if (patch.harness !== undefined) set.harness = await this.resolveHarness(patch.harness);
     if (patch.model !== undefined) set.model = patch.model;
     if (patch.effort !== undefined) set.effort = patch.effort;
-    if (patch.toolGroups !== undefined) set.toolGroups = [...new Set<ToolGroup>([...ALWAYS_ON_GROUPS, ...patch.toolGroups])];
     if (patch.isolated !== undefined) set.isolated = patch.isolated;
     if (patch.archived !== undefined) {
       set.archivedAt = patch.archived ? (current.archivedAt ?? new Date()) : null;
@@ -139,7 +132,7 @@ export class BotService {
       const direct = await this.core.chat.directConversation(id);
       if (direct) await this.core.chat.broadcastConversation(direct.id);
     }
-    if (patch.toolGroups !== undefined || patch.harness !== undefined || patch.isolated !== undefined) {
+    if (patch.harness !== undefined || patch.isolated !== undefined) {
       void this.core.skills.syncBot(bot).catch(() => {});
     }
     this.core.hub.publish(userId, { type: "bot.updated", bot: toBot(bot) });
@@ -175,7 +168,6 @@ export class BotService {
       description: description.slice(0, 500),
       instructions: `${tpl.instructions}\n\nAuftrag der Person: ${description}`.slice(0, 20000),
       appearance: tpl.appearance,
-      toolGroups: tpl.toolGroups,
       templateId: tpl.id,
     });
     const box = await this.core.boxes.boxRow(userId, null);
@@ -191,8 +183,7 @@ export class BotService {
       if (!json) return fallback;
       const parsed = BotInput.safeParse({ ...fallback, ...json, templateId: undefined });
       if (!parsed.success) return fallback;
-      const groups = parsed.data.toolGroups?.filter((g) => g) ?? fallback.toolGroups;
-      return { ...parsed.data, toolGroups: groups };
+      return parsed.data;
     } catch (e) {
       log.warn(`draft via harness failed: ${errorMessage(e)}`);
       return fallback;
@@ -221,7 +212,6 @@ Antworte ausschließlich mit einem JSON-Objekt, ohne Erklärung, mit diesen Feld
   "role": "Rolle in 1-3 Wörtern, max. 60 Zeichen",
   "description": "ein Satz, was der Bot macht",
   "instructions": "Anweisungen auf Deutsch in Du-Form, als Liste von Arbeitsregeln",
-  "appearance": { "body": "round|squircle|blob|capsule", "color": "#RRGGBB", "eyes": "square|round|wide|sleepy", "mouth": "none|smile|flat|o", "accessory": "none|glasses|headset|cap|bow|antenna|crown" },
-  "toolGroups": ["chat","bots","tasks","memory","routines","skills","browser","screen","web","notify"]
+  "appearance": { "body": "round|squircle|blob|capsule", "color": "#RRGGBB", "eyes": "square|round|wide|sleepy", "mouth": "none|smile|flat|o", "accessory": "none|glasses|headset|cap|bow|antenna|crown" }
 }
-Wähle nur die Werkzeug-Gruppen, die der Bot wirklich braucht. Benutze keine Werkzeuge.`;
+Benutze keine Werkzeuge.`;

@@ -1,28 +1,28 @@
-import { ALWAYS_ON_GROUPS, TOOLS, type ToolDef, type ToolGroup } from "@bibubots/shared";
+import { TOOLS, type ToolDef } from "@bibubots/shared";
 
 /** Tools only the main session may use (tasks have depth 1, do not chat and do not decide about screens). */
-const MAIN_ONLY = new Set(["send_message", "task_start", "task_options", "screen_assign", "screen_queue", "screen_open_extra"]);
+const MAIN_ONLY = new Set(["send_message", "send_ui", "task_start", "task_options", "screen_assign", "screen_queue", "screen_open_extra"]);
 
 export interface VisibilityOpts {
   mode: "native" | "meta";
   isTask: boolean;
 }
 
-/** All non-meta tools a bot may call: ALWAYS_ON_GROUPS + its own tool groups. */
-export function callableTools(groups: readonly ToolGroup[], opts: { isTask: boolean }): ToolDef[] {
-  const set = new Set<ToolGroup>([...ALWAYS_ON_GROUPS, ...groups]);
-  return (TOOLS as readonly ToolDef[]).filter((t) => t.group !== "meta" && set.has(t.group as ToolGroup) && !(opts.isTask && MAIN_ONLY.has(t.name)));
+/** All non-meta tools a bot may call. Every bot has every tool group. */
+export function callableTools(opts: { isTask: boolean }): ToolDef[] {
+  return (TOOLS as readonly ToolDef[]).filter((t) => t.group !== "meta" && !(opts.isTask && MAIN_ONLY.has(t.name)));
 }
 
 /**
  * Tools announced in tools/list.
- * native: every callable tool (harness has its own tool search; alwaysLoad ones carry _meta).
+ * native: every callable tool plus tools_search/tools_call. Harnesses cache tools/list per session, so
+ *   tools of extensions connected later are only reachable through the meta tools.
  * meta: only alwaysLoad tools + tools_search + tools_call.
  */
-export function visibleTools(groups: readonly ToolGroup[], opts: VisibilityOpts): ToolDef[] {
-  const callable = callableTools(groups, opts);
-  if (opts.mode === "native") return callable;
+export function visibleTools(opts: VisibilityOpts): ToolDef[] {
+  const callable = callableTools(opts);
   const meta = (TOOLS as readonly ToolDef[]).filter((t) => t.group === "meta");
+  if (opts.mode === "native") return [...callable, ...meta];
   return [...callable.filter((t) => t.alwaysLoad), ...meta];
 }
 

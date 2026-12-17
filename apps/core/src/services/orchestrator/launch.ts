@@ -85,19 +85,21 @@ export async function launchRun(host: LaunchHost, opts: LaunchOpts): Promise<Run
     mode,
   });
   const colleagues = await core.bots.list(userId);
+  const settings = await core.settings.user(userId);
+  const extensions = await core.extensions.tools.connected(userId, bot.id).catch(() => []);
   const systemPrompt = buildSystemPrompt({
     bot,
     userName: await userName(core, userId),
+    about: settings.about,
+    extensions,
     colleagues,
     memories: await memoryExcerpt(core, userId, bot.id),
     kind: opts.kind,
     metaTools: mode === "meta",
     conversation: opts.conversation ? { kind: opts.conversation.kind, title: opts.conversation.title } : null,
   });
-  let display: number | undefined;
-  if (bot.toolGroups.includes("browser") || bot.toolGroups.includes("screen")) {
-    display = (await core.screens.ensureMain(bot).catch(() => null))?.display;
-  }
+  // Every bot may use the browser and the screen.
+  const display = (await core.screens.ensureMain(bot).catch(() => null))?.display;
   const skills = await core.skills.forBot(bot);
   const run = registerRun(host, {
     kind: opts.kind,

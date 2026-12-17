@@ -1,4 +1,4 @@
-import { BotAppearance, type Bot, type RouteBody, type ToolGroup } from '@bibubots/shared';
+import { BotAppearance, type Bot, type RouteBody } from '@bibubots/shared';
 import { useEffect, useMemo, useState } from 'react';
 
 import { haptic } from '@/lib/haptics';
@@ -7,13 +7,12 @@ import { showToast, upsertBot } from '@/lib/store';
 
 /**
  * The editable part of a bot profile. Model, instructions, own box and archive apply immediately
- * (sheets / own screens); name, role, description, look and tools collect into one save.
+ * (sheets / own screens); name, role, description and look collect into one save.
  */
 export interface Draft {
   name: string;
   role: string;
   description: string;
-  toolGroups: ToolGroup[];
   appearance: BotAppearance;
 }
 
@@ -21,7 +20,6 @@ export const draftOf = (b: Bot): Draft => ({
   name: b.name,
   role: b.role,
   description: b.description,
-  toolGroups: [...b.toolGroups],
   appearance: BotAppearance.parse(b.appearance),
 });
 
@@ -33,7 +31,6 @@ function diff(bot: Bot, d: Draft): BotPatch {
   if (d.name.trim() !== base.name) out.name = d.name.trim();
   if (d.role !== base.role) out.role = d.role;
   if (d.description !== base.description) out.description = d.description;
-  if ([...d.toolGroups].sort().join() !== [...base.toolGroups].sort().join()) out.toolGroups = d.toolGroups;
   if (JSON.stringify(d.appearance) !== JSON.stringify(base.appearance)) out.appearance = d.appearance;
   return out;
 }

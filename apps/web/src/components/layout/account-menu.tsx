@@ -1,17 +1,18 @@
 "use client";
 
 import type { UserSettings } from "@bibubots/shared";
-import { Box, ChevronsUpDown, LogOut, Monitor, Moon, Puzzle, Settings, ShieldCheck, Sun, Wrench } from "lucide-react";
+import { Box, ChevronRight, ChevronsUpDown, LogOut, Monitor, Moon, Puzzle, Settings, ShieldCheck, Sun, Wrench, type LucideIcon } from "lucide-react";
+import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { CountBadge } from "@/components/ui/badge";
-import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from "@/components/ui/menu";
+import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from "@/components/ui/menu";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { applyTheme, type ThemePref } from "@/lib/theme";
 import { cn, errorMessage } from "@/lib/utils";
 import { useApp } from "@/store/app";
+import { UserInitials } from "./user-initials";
 
 export function signOut() {
   void authClient.signOut().finally(() => {
@@ -34,18 +35,48 @@ async function setTheme(theme: ThemePref) {
   }
 }
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "")).toUpperCase();
-}
-
-const THEMES: { value: ThemePref; label: string; icon: ReactNode }[] = [
-  { value: "light", label: "Hell", icon: <Sun /> },
-  { value: "dark", label: "Dunkel", icon: <Moon /> },
-  { value: "system", label: "System", icon: <Monitor /> },
+const THEMES: { value: ThemePref; label: string; Icon: LucideIcon }[] = [
+  { value: "light", label: "Hell", Icon: Sun },
+  { value: "dark", label: "Dunkel", Icon: Moon },
+  { value: "system", label: "System", Icon: Monitor },
 ];
 
-/** Account row at the bottom of the sidebar; opens settings, extensions, box, admin, theme and sign-out. */
+/** Icon-only theme switch with a sliding knob; lives inside the menu without closing it. */
+function ThemeSwitch({ value }: { value: ThemePref }) {
+  return (
+    <div role="radiogroup" aria-label="Design" className="flex rounded-full bg-surface-2 p-0.5">
+      {THEMES.map(({ value: v, label, Icon }) => {
+        const active = v === value;
+        return (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            aria-label={label}
+            title={label}
+            onClick={() => void setTheme(v)}
+            className={cn(
+              "relative inline-flex size-7 items-center justify-center rounded-full transition-colors duration-[120ms] outline-none focus-visible:ring-2 focus-visible:ring-fg/30",
+              active ? "text-fg" : "text-muted hover:text-fg",
+            )}
+          >
+            {active ? (
+              <motion.span
+                layoutId="account-theme-knob"
+                transition={{ type: "spring", stiffness: 620, damping: 44 }}
+                className="absolute inset-0 rounded-full bg-bg shadow-[0_1px_2px_rgba(0,0,0,0.12)]"
+              />
+            ) : null}
+            <Icon className="relative size-3.5" />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Account row at the bottom of the sidebar; opens profile, settings, extensions, box, admin, theme and sign-out. */
 export function AccountMenu() {
   const router = useRouter();
   const openSettings = useApp((s) => s.openSettings);
@@ -62,7 +93,7 @@ export function AccountMenu() {
           className="flex h-14 w-full items-center gap-2.5 rounded-2xl px-2.5 text-left transition-colors duration-[120ms] hover:bg-hover data-[state=open]:bg-hover"
           aria-label="Konto und Einstellungen"
         >
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-fg text-[12px] font-semibold text-bg">{initials(user.name)}</span>
+          <UserInitials name={user.name} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13.5px] leading-tight font-medium">{user.name}</span>
             <span className="block truncate text-[11.5px] leading-tight text-muted">{user.email}</span>
@@ -70,7 +101,16 @@ export function AccountMenu() {
           <ChevronsUpDown className="size-4 shrink-0 text-muted" />
         </button>
       </DropdownTrigger>
-      <DropdownContent side="top" align="start" sideOffset={8} className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[240px]">
+      <DropdownContent side="top" align="start" sideOffset={8} className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[248px] p-1.5">
+        <DropdownItem onSelect={() => openSettings("profile")} className="group h-auto gap-3 rounded-xl px-2 py-2">
+          <UserInitials name={user.name} size={36} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13.5px] leading-tight font-semibold text-fg">{user.name}</span>
+            <span className="mt-0.5 block truncate text-[12px] leading-tight text-muted">Profil bearbeiten</span>
+          </span>
+          <ChevronRight className="opacity-0 transition-opacity duration-[120ms] group-data-[highlighted]:opacity-100" />
+        </DropdownItem>
+        <DropdownSeparator />
         <DropdownItem onSelect={() => openSettings("general")}>
           <Settings /> Einstellungen
         </DropdownItem>
@@ -90,22 +130,9 @@ export function AccountMenu() {
           </DropdownItem>
         ) : null}
         <DropdownSeparator />
-        <DropdownLabel>Design</DropdownLabel>
-        <div className="flex gap-1 px-1 pb-1" role="radiogroup" aria-label="Design">
-          {THEMES.map((t) => (
-            <DropdownItem
-              key={t.value}
-              role="radio"
-              aria-checked={theme === t.value}
-              onSelect={(e) => {
-                e.preventDefault();
-                void setTheme(t.value);
-              }}
-              className={cn("h-8 flex-1 justify-center gap-1.5 px-1 text-[12.5px]", theme === t.value && "bg-surface-2 font-medium [&_svg]:!text-fg")}
-            >
-              {t.icon} {t.label}
-            </DropdownItem>
-          ))}
+        <div className="flex h-9 items-center gap-2 pr-1 pl-2.5 text-[13.5px]">
+          <span className="flex-1 text-muted">Design</span>
+          <ThemeSwitch value={theme} />
         </div>
         <DropdownSeparator />
         <DropdownItem onSelect={signOut}>

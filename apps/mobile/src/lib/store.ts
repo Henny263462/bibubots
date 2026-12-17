@@ -7,6 +7,7 @@ import type {
   Routine,
   ServerEvent,
   Task,
+  User,
   UserSettings,
 } from '@bibubots/shared';
 import type { SocketState } from '@bibubots/api-client';
@@ -153,6 +154,9 @@ export function upsertApproval(a: Approval) {
 export function upsertRoutine(r: Routine) {
   set({ routines: { ...get().routines, [r.id]: r } });
 }
+export function setUser(user: User) {
+  set({ user });
+}
 export function setSettings(settings: UserSettings) {
   set({ settings });
 }
@@ -224,6 +228,9 @@ export function applyEvent(ev: ServerEvent) {
     }
     case 'bot.updated':
       upsertBot(ev.bot);
+      return;
+    case 'user.updated':
+      set({ user: ev.user });
       return;
     case 'bot.deleted': {
       const { [ev.botId]: _b, ...bots } = s.bots;

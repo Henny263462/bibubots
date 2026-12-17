@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { UiValue } from "./ui";
 import {
   Approval,
   ApprovalAnswer,
@@ -116,6 +117,9 @@ export type PushPayload = z.infer<typeof PushPayload>;
 export const API = {
   "GET /api/health": r({ output: z.object({ ok: z.boolean(), version: z.string(), needsSetup: z.boolean() }) }),
   "GET /api/bootstrap": r({ output: Bootstrap }),
+  "PATCH /api/me": r({ body: z.object({ name: z.string().trim().min(1).max(80) }), output: User }),
+  "GET /api/me/password": r({ output: z.object({ set: z.boolean() }) }),
+  "POST /api/me/password": r({ body: z.object({ current: z.string().max(200).optional(), next: z.string().min(10).max(200) }), output: Ok }),
   "PATCH /api/me/settings": r({ body: UserSettings.partial(), output: UserSettings }),
   "POST /api/me/kill-switch": r({ body: z.object({ on: z.boolean() }), output: UserSettings }),
 
@@ -173,6 +177,8 @@ export const API = {
   "POST /api/conversations/:id/read": r({ body: z.object({ messageId: z.string() }), output: Ok }),
   "POST /api/messages/:id/reactions": r({ body: z.object({ emoji: z.string() }), output: z.array(Reaction) }),
   "DELETE /api/messages/:id": r({ output: Ok }),
+  /** Tap on a button / form submit / item action of an interactive card; posted as the person's reply. */
+  "POST /api/messages/:id/ui-action": r({ body: z.object({ action: z.string().min(1).max(64), values: z.record(z.string(), UiValue).optional() }), output: Message }),
 
   // Tasks
   "GET /api/tasks": r({ query: z.object({ botId: z.string().optional(), status: z.enum(["active", "all"]).default("active") }), output: z.array(Task) }),

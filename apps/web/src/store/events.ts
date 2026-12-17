@@ -163,6 +163,9 @@ export function createApplyEvent(set: Set, get: Get, placeMessage: PlaceMessage)
       case "bot.updated":
         s.upsertBot(e.bot);
         return;
+      case "user.updated":
+        if (s.user?.id === e.user.id) s.setUser(e.user);
+        return;
       case "bot.deleted":
         s.removeBot(e.botId);
         return;

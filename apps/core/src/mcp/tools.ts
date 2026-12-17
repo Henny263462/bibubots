@@ -1,4 +1,4 @@
-import type { MessagePart, ToolContent, ToolGroup, ToolResult } from "@bibubots/shared";
+import type { MessagePart, ToolContent, ToolResult } from "@bibubots/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Core } from "../core.js";
 import { bots, skills } from "../db/schema.js";
@@ -80,17 +80,17 @@ export const HANDLERS: Record<string, Handler> = {
   // ---------------- bots
   async bots_list(ctx) {
     const list = await ctx.core.bots.list(ctx.b.userId);
-    return json(list.map((b) => ({ id: b.id, name: b.name, role: b.role, status: b.status, description: b.description, toolGroups: b.toolGroups })));
+    return json(list.map((b) => ({ id: b.id, name: b.name, role: b.role, status: b.status, description: b.description })));
   },
 
   async bots_create(ctx, i) {
     const { bot } = await ctx.core.bots.create(
       ctx.b.userId,
       { ...i, harness: i.harness ?? ctx.bot.harness, model: i.model ?? (i.harness && i.harness !== ctx.bot.harness ? undefined : ctx.bot.model) },
-      { createdByBotId: ctx.bot.id, capGroups: ctx.bot.toolGroups as ToolGroup[] },
+      { createdByBotId: ctx.bot.id },
     );
     await notice(ctx, "bot.created", `Neuer Bot „${bot.name}“ angelegt.`, { kind: "bot.archive", botId: bot.id });
-    return ok(`Bot „${bot.name}“ angelegt (id ${bot.id}, Werkzeuge: ${bot.toolGroups.join(", ")}).`);
+    return ok(`Bot „${bot.name}“ angelegt (id ${bot.id}).`);
   },
 
   async bots_update_self(ctx, i: { name?: string; description?: string; appearance?: object }) {

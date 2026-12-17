@@ -1,5 +1,5 @@
 import { randomAppearance } from "@bibubots/avatar";
-import { BotAppearance, type Bot, type BotInput, type Effort, type ToolGroup } from "@bibubots/shared";
+import { BotAppearance, type Bot, type BotInput, type Effort } from "@bibubots/shared";
 
 /** Editable bot state shared by the create dialog and the profile panel. */
 export interface BotDraft {
@@ -11,11 +11,8 @@ export interface BotDraft {
   harness: string;
   model: string;
   effort?: Effort;
-  toolGroups: ToolGroup[];
   templateId?: string;
 }
-
-export const DEFAULT_TOOL_GROUPS: ToolGroup[] = ["chat", "tasks", "memory", "routines", "skills", "web"];
 
 export function emptyDraft(defaultHarness: string): BotDraft {
   return {
@@ -26,7 +23,6 @@ export function emptyDraft(defaultHarness: string): BotDraft {
     appearance: randomAppearance(`new-${Date.now()}`),
     harness: defaultHarness,
     model: "",
-    toolGroups: DEFAULT_TOOL_GROUPS,
   };
 }
 
@@ -40,7 +36,6 @@ export function draftFromInput(input: BotInput, defaultHarness: string): BotDraf
     harness: input.harness ?? defaultHarness,
     model: input.model ?? "",
     effort: input.effort,
-    toolGroups: input.toolGroups ?? DEFAULT_TOOL_GROUPS,
     templateId: input.templateId,
   };
 }
@@ -55,7 +50,6 @@ export function draftFromBot(b: Bot): BotDraft {
     harness: b.harness,
     model: b.model,
     effort: b.effort,
-    toolGroups: b.toolGroups,
   };
 }
 
@@ -69,7 +63,6 @@ export function draftToInput(d: BotDraft): BotInput {
     harness: d.harness || undefined,
     model: d.model || undefined,
     effort: d.effort,
-    toolGroups: d.toolGroups,
     templateId: d.templateId,
   };
 }

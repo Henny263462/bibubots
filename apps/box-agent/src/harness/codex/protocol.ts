@@ -9,7 +9,9 @@
  *
  * TODO(codex-protocol): verify against the codex version installed in the box image whenever it is bumped:
  *  - `config` overrides on thread/start|resume accept dotted keys like CLI `-c` (we use "mcp_servers.bibu").
- *  - `thread/resume` on an already loaded thread re-applies config overrides (MCP token refresh).
+ *  - `thread/resume` on an already loaded thread silently drops config overrides and developer
+ *    instructions (codex 0.178). We `thread/unsubscribe` first so the thread unloads and the resume
+ *    is cold (fresh MCP token + tool list, current system prompt).
  *  - shape of `item/permissions/requestApproval` response (we grant nothing).
  */
 
@@ -18,6 +20,8 @@ export const CodexMethods = {
   initialized: "initialized",
   threadStart: "thread/start",
   threadResume: "thread/resume",
+  threadUnsubscribe: "thread/unsubscribe",
+  threadLoadedList: "thread/loaded/list",
   turnStart: "turn/start",
   turnSteer: "turn/steer",
   turnInterrupt: "turn/interrupt",

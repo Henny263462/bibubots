@@ -1,11 +1,10 @@
 "use client";
 
-import type { HarnessDef, Effort, ToolGroup } from "@bibubots/shared";
-import { Check } from "lucide-react";
+import type { HarnessDef, Effort } from "@bibubots/shared";
 import { useEffect, useId } from "react";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { EFFORT_LABEL, TOOL_GROUPS } from "@/lib/labels";
+import { EFFORT_LABEL } from "@/lib/labels";
 import { useModels } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/store/app";
@@ -13,7 +12,7 @@ import { AvatarEditor } from "./avatar-editor";
 import type { BotDraft } from "./bot-draft";
 import { HarnessLogo } from "./harness-logo";
 
-export { DEFAULT_TOOL_GROUPS, draftFromBot, draftFromInput, draftToInput, emptyDraft, type BotDraft } from "./bot-draft";
+export { draftFromBot, draftFromInput, draftToInput, emptyDraft, type BotDraft } from "./bot-draft";
 
 const NO_HARNESSES: HarnessDef[] = [];
 const DEFAULT_EFFORT = "__default";
@@ -139,63 +138,6 @@ export function HarnessModelFields({ value, onChange, narrow }: FieldProps) {
   );
 }
 
-/** Tool group toggles. `narrow` renders compact chips (hint as tooltip) instead of cards. */
-export function ToolGroupPicker({ value, onChange, narrow }: { value: ToolGroup[]; onChange: (v: ToolGroup[]) => void; narrow?: boolean }) {
-  const toggle = (g: ToolGroup) => onChange(value.includes(g) ? value.filter((x) => x !== g) : [...value, g]);
-  if (narrow) {
-    return (
-      <div className="flex flex-wrap gap-1.5">
-        {TOOL_GROUPS.map((g) => {
-          const on = g.alwaysOn || value.includes(g.id);
-          return (
-            <button
-              key={g.id}
-              title={g.alwaysOn ? `${g.hint} (immer an)` : g.hint}
-              aria-pressed={on}
-              disabled={g.alwaysOn}
-              onClick={() => toggle(g.id)}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors duration-[120ms] ease-out",
-                on ? "border-transparent bg-accent text-accent-fg" : "border-border text-muted hover:bg-hover hover:text-fg",
-              )}
-            >
-              {on ? <Check className="-ml-0.5 size-3.5" strokeWidth={2.5} /> : null}
-              {g.label}
-            </button>
-          );
-        })}
-      </div>
-    );
-  }
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      {TOOL_GROUPS.map((g) => {
-        const on = g.alwaysOn || value.includes(g.id);
-        return (
-          <button
-            key={g.id}
-            aria-pressed={on}
-            disabled={g.alwaysOn}
-            onClick={() => toggle(g.id)}
-            className={cn(
-              "flex items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors duration-[120ms] ease-out",
-              on ? "border-fg/40 bg-surface" : "border-border hover:bg-hover",
-            )}
-          >
-            <span className={cn("inline-flex size-[18px] shrink-0 items-center justify-center rounded-md border", on ? "border-accent bg-accent text-accent-fg" : "border-border")}>
-              {on ? <Check className="size-3" strokeWidth={3} /> : null}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[13px] font-medium">{g.label}</span>
-              <span className="block truncate text-[12px] text-muted">{g.alwaysOn ? `${g.hint} · immer an` : g.hint}</span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3">
@@ -234,9 +176,6 @@ export function BotFields({
       ) : null}
       <Section title="Modell">
         <HarnessModelFields value={value} onChange={onChange} narrow={narrow} />
-      </Section>
-      <Section title="Werkzeuge">
-        <ToolGroupPicker value={value.toolGroups} onChange={(toolGroups) => onChange({ toolGroups })} narrow={narrow} />
       </Section>
     </div>
   );

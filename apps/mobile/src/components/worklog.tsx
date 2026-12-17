@@ -23,7 +23,7 @@ export function stepsLabel(n: number): string {
 
 /** Parts a bot bubble shows in compact mode (everything else lives in the worklog). */
 export function isVisiblePart(p: MessagePart): boolean {
-  return (p.type === 'text' && !!p.text.trim()) || p.type === 'attachment' || p.type === 'task' || p.type === 'approval' || p.type === 'suggestion';
+  return (p.type === 'text' && !!p.text.trim()) || p.type === 'attachment' || p.type === 'ui' || p.type === 'task' || p.type === 'approval' || p.type === 'suggestion';
 }
 
 /** Whether a message renders as a bubble at all (done bot messages with only steps collapse into the steps link). */

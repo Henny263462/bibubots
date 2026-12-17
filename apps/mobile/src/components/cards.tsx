@@ -22,18 +22,23 @@ import { Button, Press, Txt } from './ui';
 
 // ---------- attachments ----------
 
-export function AttachmentView({ part }: { part: Extract<MessagePart, { type: 'attachment' }> }) {
-  const c = useColors();
+/** Authenticated URL of an attachment: `uri` + `headers` for images, `openUrl` (token in the query) for the browser. */
+export function useAttachmentSource(attachmentId: string): { uri: string; headers: Record<string, string>; openUrl: string } {
   const token = useSession((s) => s.token);
   const server = useSession((s) => s.server);
-  const url = `${server}/api/attachments/${encodeURIComponent(part.attachmentId)}`;
-  const headers: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
+  const uri = `${server}/api/attachments/${encodeURIComponent(attachmentId)}`;
+  return { uri, headers: token ? { authorization: `Bearer ${token}` } : {}, openUrl: `${uri}${token ? `?token=${encodeURIComponent(token)}` : ''}` };
+}
+
+export function AttachmentView({ part }: { part: Extract<MessagePart, { type: 'attachment' }> }) {
+  const c = useColors();
+  const { uri: url, headers, openUrl } = useAttachmentSource(part.attachmentId);
   if (part.mime.startsWith('image/')) {
     return <Image source={{ uri: url, headers }} style={[styles.image, { backgroundColor: c.surface2 }]} contentFit="cover" transition={motion.base} accessibilityLabel={part.name} />;
   }
   return (
     <Press
-      onPress={() => void WebBrowser.openBrowserAsync(`${url}${token ? `?token=${encodeURIComponent(token)}` : ''}`).catch(() => {})}
+      onPress={() => void WebBrowser.openBrowserAsync(openUrl).catch(() => {})}
       style={[styles.fileChip, { borderColor: c.line, backgroundColor: c.surface }]}>
       <Icon name="file" size={18} color={c.text} />
       <View style={{ flexShrink: 1 }}>

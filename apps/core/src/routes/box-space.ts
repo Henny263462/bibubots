@@ -2,6 +2,7 @@ import { BOX_FILE_CHUNK, MAX_BOX_TERMINALS } from "@bibubots/shared";
 import type { Hono } from "hono";
 import path from "node:path/posix";
 import { BoxSpace, normBoxPath } from "../box/boxspace.js";
+import { mimeOf } from "../box/mime.js";
 import type { Core } from "../core.js";
 import { randomToken } from "../ids.js";
 import { HttpError } from "../util.js";
@@ -11,33 +12,12 @@ import { defineRoute, type AppEnv } from "./helpers.js";
 const ok = { ok: true as const };
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
 
-const MIME: Record<string, string> = {
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  bmp: "image/bmp",
-  ico: "image/x-icon",
-  svg: "image/svg+xml",
-  pdf: "application/pdf",
-  mp3: "audio/mpeg",
-  wav: "audio/wav",
-  ogg: "audio/ogg",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  zip: "application/zip",
-  json: "application/json",
-};
-
 /**
  * Content type and disposition for a box file. Inline only for previewable types; everything else
  * inline is served as plain text so user files (HTML, JS) never run in the app origin. Pure (tested).
  */
 export function downloadHeaders(name: string, inline: boolean): Record<string, string> {
-  const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
-  const mime = MIME[ext] ?? "application/octet-stream";
+  const mime = mimeOf(name);
   const media = /^(image|audio|video)\//.test(mime) || mime === "application/pdf";
   const type = inline ? (media ? mime : "text/plain; charset=utf-8") : mime;
   const h: Record<string, string> = {

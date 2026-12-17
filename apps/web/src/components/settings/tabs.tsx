@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Box, Gauge, HardDrive, KeyRound, ListChecks, Plug, Power, Settings2, Wrench } from "lucide-react";
+import { Bell, Box, CircleUserRound, Gauge, HardDrive, KeyRound, ListChecks, Plug, Power, Settings2, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
 import { AdminSettings } from "@/components/admin/admin-settings";
 import { BoxView } from "@/components/box/box-page";
@@ -11,6 +11,7 @@ import { PasskeySettings } from "./passkeys";
 import { GeneralSettings } from "./sections/general";
 import { KillSwitchSettings } from "./sections/kill-switch";
 import { NotificationSettings } from "./sections/notifications";
+import { ProfileSettings } from "./sections/profile";
 import { RuleSettings } from "./sections/rules";
 import { StorageSettings } from "./storage";
 import { UsageSettings } from "./usage";
@@ -33,6 +34,7 @@ const section = (title: string, description: string, Inner: ComponentType) =>
   };
 
 export const TABS: TabDef[] = [
+  { id: "profile", label: "Profil", icon: CircleUserRound, group: "app", keywords: "name passwort über mich beschreibung konto e-mail", Body: ProfileSettings },
   { id: "general", label: "Allgemein", icon: Settings2, group: "app", keywords: "konto abmelden design hell dunkel theme chat werkzeug schritte desktop autostart server", Body: GeneralSettings },
   { id: "notifications", label: "Benachrichtigungen", icon: Bell, group: "app", keywords: "push mitteilungen freigaben aufträge nachrichten", Body: NotificationSettings },
   {

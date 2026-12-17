@@ -4,7 +4,7 @@ import type { Bot, BotStatus } from "@bibubots/shared";
 import type { ReactNode } from "react";
 import { StatusDot, useBotAvatarState } from "@/components/bots/bot-avatar";
 import { HarnessLogo } from "@/components/bots/harness-logo";
-import { BOT_STATUS_LABEL, TOOL_GROUPS } from "@/lib/labels";
+import { BOT_STATUS_LABEL } from "@/lib/labels";
 import { useModelSummary } from "../panel-header";
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -16,16 +16,15 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Read-only summary at the top of the profile tab. */
-export function ProfileOverview({ bot }: { bot: Bot }) {
+/** Read-only summary (status, model); `compact` leaves out the description. */
+export function ProfileOverview({ bot, compact }: { bot: Bot; compact?: boolean }) {
   const state = useBotAvatarState(bot.id);
   const model = useModelSummary(bot);
   const statusLabel = state === "done" ? "Fertig" : (BOT_STATUS_LABEL[state as BotStatus] ?? BOT_STATUS_LABEL.idle);
-  const tools = TOOL_GROUPS.filter((g) => g.alwaysOn || bot.toolGroups.includes(g.id));
 
   return (
     <div className="space-y-3">
-      {bot.description ? (
+      {compact ? null : bot.description ? (
         <p className="selectable text-[13.5px] leading-relaxed text-fg/85">{bot.description}</p>
       ) : (
         <p className="text-[13px] text-muted">Noch keine Beschreibung.</p>
@@ -41,11 +40,6 @@ export function ProfileOverview({ bot }: { bot: Bot }) {
           <span className="truncate" title={model.full}>
             {model.harnessLabel} · {model.modelLabel}
             {model.effort ? <span className="text-muted"> · {model.effort}</span> : null}
-          </span>
-        </Fact>
-        <Fact label="Werkzeuge">
-          <span className="truncate" title={tools.map((t) => t.label).join(", ")}>
-            {tools.length ? tools.map((t) => t.label).join(", ") : "Keine"}
           </span>
         </Fact>
       </div>

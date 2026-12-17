@@ -1,27 +1,25 @@
 "use client";
 
 import type { Message, MessagePart } from "@bibubots/shared";
-import { Copy, CornerUpLeft, ListTree, RotateCw, Trash2 } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { memo } from "react";
 import { BotAvatar } from "@/components/bots/bot-avatar";
-import { Emoji } from "@/components/ui/emoji";
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/menu";
-import { QUICK_REACTIONS } from "@/lib/labels";
 import { cn, formatTime } from "@/lib/utils";
 import { useApp } from "@/store/app";
 import { ApprovalCardById } from "./approval-card";
 import { botLayout, BotBody, SOLO, UserBody, type StackPos } from "./bubbles";
-import { copyMessage, deleteMessage, HoverBar } from "./hover-bar";
+import { MessageContextMenu } from "./message-actions";
 import { Markdown } from "./markdown";
 import { AttachmentView, Thinking } from "./message-parts";
 import { NoticePart } from "./notice-part";
-import { ReactionPill, toggleReaction } from "./reactions";
+import { ReactionPill } from "./reactions";
 import { retrySend } from "./send";
 import { TaskCard } from "./task-card";
 import { ToolStep } from "./tool-step";
 import { StepsLink } from "./worklog";
 import { SuggestionCard } from "./suggestion-card";
+import { UiCard } from "./ui/ui-card";
 
 export { botLayout, type StackPos } from "./bubbles";
 export { toggleReaction } from "./reactions";
@@ -76,6 +74,8 @@ function PlainBody({ message }: { message: Message }) {
             return <Thinking key={b.index} text={p.text} streaming={streaming && b.index === message.parts.length - 1} />;
           case "attachment":
             return <AttachmentView key={b.index} part={p} />;
+          case "ui":
+            return <UiCard key={b.index} message={message} part={p} />;
           case "task":
             return <TaskCard key={b.index} taskId={p.taskId} />;
           case "approval":
@@ -138,7 +138,6 @@ export const MessageRow = memo(function MessageRow({
   /** Bot rows: number of steps across the stack. */
   groupSteps?: number;
 }) {
-  const setReplyTo = useApp((s) => s.setReplyTo);
   const openWorklog = useApp((s) => s.openWorklog);
   const outbox = useApp((s) => s.outbox[message.id]);
   const showSteps = useApp((s) => s.settings?.showToolSteps ?? false);
@@ -171,7 +170,6 @@ export const MessageRow = memo(function MessageRow({
           <RotateCw className="size-3" /> Nicht gesendet · Erneut versuchen
         </button>
       ) : null}
-      {!outbox ? <HoverBar message={message} side="right" /> : null}
     </motion.div>
   ) : (
     <motion.div
@@ -186,39 +184,13 @@ export const MessageRow = memo(function MessageRow({
         <BotBody message={message} showSteps={showSteps} pos={pos} onJump={onJump} />
         <AnimatePresence initial={false}>{hasReactions ? <ReactionPill key="reactions" message={message} side="left" /> : null}</AnimatePresence>
       </div>
-      {!outbox ? <HoverBar message={message} side="left" onWorklog={openSteps} /> : null}
     </motion.div>
   );
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <div className="flex items-center gap-0.5 px-0.5 pb-1">
-          {QUICK_REACTIONS.map((e) => (
-            <ContextMenuItem key={e} onSelect={() => toggleReaction(message, e)} aria-label={`Mit ${e} reagieren`} className="size-9 justify-center rounded-full px-0">
-              <Emoji emoji={e} size={22} />
-            </ContextMenuItem>
-          ))}
-        </div>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={() => copyMessage(message)}>
-          <Copy /> Kopieren
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => setReplyTo(message.conversationId, message.id)}>
-          <CornerUpLeft /> Antworten
-        </ContextMenuItem>
-        {openSteps ? (
-          <ContextMenuItem onSelect={openSteps}>
-            <ListTree /> Arbeitsverlauf anzeigen
-          </ContextMenuItem>
-        ) : null}
-        <ContextMenuSeparator />
-        <ContextMenuItem destructive onSelect={() => deleteMessage(message)}>
-          <Trash2 /> Löschen
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <MessageContextMenu message={message} onWorklog={openSteps}>
+      {content}
+    </MessageContextMenu>
   );
 });
 

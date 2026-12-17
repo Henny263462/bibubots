@@ -1,5 +1,5 @@
 import { randomAppearance } from '@bibubots/avatar';
-import { BotAppearance, type BotInput, type BotTemplate, type ToolGroup } from '@bibubots/shared';
+import { BotAppearance, type BotInput, type BotTemplate } from '@bibubots/shared';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -23,7 +23,6 @@ export default function NewBotScreen() {
   const [role, setRole] = useState('');
   const [description, setDescription] = useState('');
   const [instructions, setInstructions] = useState('');
-  const [toolGroups, setToolGroups] = useState<ToolGroup[] | undefined>(undefined);
   const [appearance, setAppearance] = useState<BotAppearance>(() => randomAppearance(String(Date.now())));
   const [model, setModel] = useState<ModelValue>({});
   const [advanced, setAdvanced] = useState(false);
@@ -38,7 +37,6 @@ export default function NewBotScreen() {
     setRole(t?.role ?? '');
     setDescription(t?.description ?? '');
     setInstructions(t?.instructions ?? '');
-    setToolGroups(t?.toolGroups);
     setAppearance(t ? BotAppearance.parse(t.appearance) : randomAppearance(String(Date.now())));
   }
 
@@ -52,7 +50,6 @@ export default function NewBotScreen() {
       setRole(d.role ?? '');
       setDescription(d.description ?? '');
       setInstructions(d.instructions ?? '');
-      setToolGroups(d.toolGroups);
       if (d.appearance) setAppearance(BotAppearance.parse({ ...appearance, ...d.appearance }));
       if (d.harness || d.model) setModel({ harness: d.harness, model: d.model, effort: d.effort });
       haptic.success();
@@ -76,7 +73,6 @@ export default function NewBotScreen() {
         harness: model.harness,
         model: model.model,
         effort: model.effort,
-        toolGroups,
         templateId: templateId ?? undefined,
       };
       const res = await api().call('POST /api/bots', { body });

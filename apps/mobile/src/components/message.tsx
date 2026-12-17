@@ -13,6 +13,7 @@ import { hasCodeBlock, Markdown } from './markdown';
 import { ApprovalCard, AttachmentView, NoticeView, ReactionPill, TaskCard, Thinking, ToolGroupView } from './parts';
 import { QuoteBlock } from './quote';
 import { SuggestionCard } from './suggestion-card';
+import { UiPartView } from './ui-cards';
 import { Txt } from './ui';
 import { hasVisibleContent, isVisiblePart, openWorklog, stepCount, stepsLabel } from './worklog';
 
@@ -164,12 +165,15 @@ export const MessageView = memo(function MessageView({
     );
   }
 
-  const inBubble = segs.filter((s) => s.kind === 'part' && (s.part.type === 'text' || s.part.type === 'attachment'));
-  const cards = segs.filter((s) => s.kind === 'part' && (s.part.type === 'task' || s.part.type === 'approval' || s.part.type === 'suggestion'));
+  // Files sit outside the bubble like on own messages; cards (incl. interactive `ui` cards) go below it.
+  const inBubble = segs.filter((s) => s.kind === 'part' && s.part.type === 'text');
+  const files = segs.filter((s) => s.kind === 'part' && s.part.type === 'attachment');
+  const cards = segs.filter((s) => s.kind === 'part' && (s.part.type === 'task' || s.part.type === 'approval' || s.part.type === 'suggestion' || s.part.type === 'ui'));
   const stepsInline = inlineSteps ? segs.filter((s) => s.kind === 'tools' || (s.kind === 'part' && s.part.type === 'thinking')) : [];
   const notices = inlineSteps ? segs.filter((s) => s.kind === 'part' && s.part.type === 'notice') : [];
-  const hasText = inBubble.some((s) => s.kind === 'part' && (s.part.type !== 'text' || !!s.part.text.trim()));
+  const hasText = inBubble.some((s) => s.kind === 'part' && s.part.type === 'text' && !!s.part.text.trim());
   const showBubble = hasText || message.status === 'error' || !!quote;
+  const showRow = showBubble || files.length > 0;
 
   return (
     <Animated.View entering={entering} style={rowStyle}>
@@ -185,25 +189,30 @@ export const MessageView = memo(function MessageView({
           ))}
         </View>
       ) : null}
-      {showBubble ? (
+      {showRow ? (
         <View style={styles.botRow}>
           {/* Avatar beside the last bubble; accessories may poke out above (no clipping). */}
           <View style={styles.avatarSlot}>{groupLast && bot ? <BotAvatar appearance={bot.appearance} state="idle" size={AVATAR} animated={false} /> : null}</View>
           <View style={{ maxWidth: max.bot, flexShrink: 1 }}>
             <SwipeReply enabled={!!reply} onReply={reply ?? noop}>
               <View>
-                <Pressable ref={pressRef} onLongPress={longPress} delayLongPress={280} style={liftStyle}>
-                  <Bubble tone="bot" first={groupFirst} last={groupLast} maxWidth={max.bot} fill={fill} highlighted={highlighted}>
-                    {quote}
-                    {inBubble.map((s) => (
-                      <View key={s.index}>{renderPart(s, message, tone)}</View>
-                    ))}
-                    {message.status === 'error' ? (
-                      <Txt variant="small" color={c.danger}>
-                        Antwort unvollständig – Fehler beim Bot.
-                      </Txt>
-                    ) : null}
-                  </Bubble>
+                <Pressable ref={pressRef} onLongPress={longPress} delayLongPress={280} style={[styles.botCol, liftStyle]}>
+                  {files.map((s) => (
+                    <View key={s.index}>{renderPart(s, message, tone)}</View>
+                  ))}
+                  {showBubble ? (
+                    <Bubble tone="bot" first={groupFirst} last={groupLast} maxWidth={max.bot} fill={fill} highlighted={highlighted}>
+                      {quote}
+                      {inBubble.map((s) => (
+                        <View key={s.index}>{renderPart(s, message, tone)}</View>
+                      ))}
+                      {message.status === 'error' ? (
+                        <Txt variant="small" color={c.danger}>
+                          Antwort unvollständig – Fehler beim Bot.
+                        </Txt>
+                      ) : null}
+                    </Bubble>
+                  ) : null}
                 </Pressable>
                 <ReactionPill message={message} side="left" />
               </View>
@@ -211,11 +220,11 @@ export const MessageView = memo(function MessageView({
           </View>
         </View>
       ) : null}
-      {reacted && showBubble ? <View style={{ height: PILL_ROOM }} /> : null}
+      {reacted && showRow ? <View style={{ height: PILL_ROOM }} /> : null}
       {cards.length || notices.length ? (
         <View style={styles.under}>
           {cards.map((s) => (
-            <View key={s.index}>{renderPart(s, message, tone)}</View>
+            <View key={s.index}>{renderPart(s, message, tone, max.bot)}</View>
           ))}
           {notices.map((s) => (
             <View key={s.index}>{renderPart(s, message, tone)}</View>
@@ -239,14 +248,12 @@ export function MessageBody({ message, maxWidth }: { message: Message; maxWidth:
   const quote = message.replyToId ? <QuoteBlock tone={tone} conversationId={message.conversationId} replyToId={message.replyToId} /> : null;
   const fill = segs.some((s) => s.kind === 'part' && s.part.type === 'text' && hasCodeBlock(s.part.text));
   const isAttachment = (s: Segment) => s.kind === 'part' && s.part.type === 'attachment';
-  const inBubble = mine ? segs.filter((s) => !isAttachment(s)) : segs.filter((s) => s.kind === 'part' && (s.part.type === 'text' || s.part.type === 'attachment'));
+  const inBubble = mine ? segs.filter((s) => !isAttachment(s) && !(s.kind === 'part' && s.part.type === 'ui')) : segs.filter((s) => s.kind === 'part' && s.part.type === 'text');
   return (
-    <View style={mine ? styles.mineCol : null}>
-      {mine
-        ? segs.filter(isAttachment).map((s) => (
-            <View key={s.index}>{renderPart(s, message, tone)}</View>
-          ))
-        : null}
+    <View style={mine ? styles.mineCol : styles.botCol}>
+      {segs.filter(isAttachment).map((s) => (
+        <View key={s.index}>{renderPart(s, message, tone)}</View>
+      ))}
       {inBubble.length || quote ? (
         <Bubble tone={tone} first last maxWidth={maxWidth} fill={fill}>
           {quote}
@@ -259,7 +266,7 @@ export function MessageBody({ message, maxWidth }: { message: Message; maxWidth:
   );
 }
 
-function renderPart(s: Segment, message: Message, tone: Tone): ReactNode {
+function renderPart(s: Segment, message: Message, tone: Tone, width = 300): ReactNode {
   if (s.kind === 'tools') return <ToolGroupView parts={s.parts} />;
   const p = s.part;
   switch (p.type) {
@@ -275,6 +282,8 @@ function renderPart(s: Segment, message: Message, tone: Tone): ReactNode {
       return <ApprovalCard approvalId={p.approvalId} />;
     case 'suggestion':
       return <SuggestionCard part={p} />;
+    case 'ui':
+      return <UiPartView messageId={message.id} part={p} width={width} />;
     case 'notice':
       return <NoticeView part={p} />;
     case 'tool':
@@ -305,6 +314,7 @@ const styles = StyleSheet.create({
   row: { paddingHorizontal: PAD },
   mineRow: { alignItems: 'flex-end' },
   mineCol: { alignItems: 'flex-end', gap: 4 },
+  botCol: { alignItems: 'flex-start', gap: 4 },
   system: { paddingHorizontal: space.lg, paddingVertical: 8, marginTop: 8, alignItems: 'center', gap: 8 },
   text: { fontSize: 16, lineHeight: 22 },
   botRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },

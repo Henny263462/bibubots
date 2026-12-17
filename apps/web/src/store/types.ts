@@ -38,7 +38,7 @@ export type SocketStatus = "connecting" | "open" | "closed";
 /** Live views in the right panel. Settings live in dialogs (bot, group, app settings). */
 export type PanelTab = "screen" | "tasks";
 
-export type BotSettingsTab = "profile" | "memory" | "routines" | "skills";
+export type BotSettingsTab = "general" | "behavior" | "appearance" | "model" | "advanced" | "memory" | "routines" | "skills";
 export type GroupSettingsTab = "general" | "members";
 export type BoxTab = "desktop" | "files" | "terminal";
 
@@ -109,6 +109,7 @@ export interface AppState {
   addOptimistic(m: Message): void;
   resolveOptimistic(localId: string, real: Message | null): void;
   setSettings(s: UserSettings): void;
+  setUser(u: User): void;
   setDraft(conversationId: string, text: string): void;
   setReplyTo(conversationId: string, messageId: string | null): void;
   setPanel(p: Partial<Pick<AppState, "panelOpen" | "sheetOpen" | "panelTab" | "panelBotId">>): void;
@@ -127,4 +128,4 @@ export interface AppState {
   reset(): void;
 }
 
-export type SettingsTab = "general" | "notifications" | "passkeys" | "harnesses" | "usage" | "storage" | "rules" | "kill" | "box" | "admin";
+export type SettingsTab = "profile" | "general" | "notifications" | "passkeys" | "harnesses" | "usage" | "storage" | "rules" | "kill" | "box" | "admin";

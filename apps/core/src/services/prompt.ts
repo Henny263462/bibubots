@@ -1,4 +1,4 @@
-import type { MessagePart } from "@bibubots/shared";
+import { uiText, type MessagePart } from "@bibubots/shared";
 import { berlinNow, berlinTime, shortRef, truncate } from "../util.js";
 import { mainRules, taskRules } from "./prompt-rules.js";
 import type { BotRow, MemoryRow, MessageRow } from "./serialize.js";
@@ -7,6 +7,10 @@ import type { BotRow, MemoryRow, MessageRow } from "./serialize.js";
 export function buildSystemPrompt(opts: {
   bot: BotRow;
   userName: string;
+  /** What the person wrote about themselves (settings → Profil). */
+  about?: string;
+  /** Connected extensions: name + tool prefix. */
+  extensions?: { name: string; prefix: string; accounts: string[] }[];
   colleagues: BotRow[];
   memories: MemoryRow[];
   kind: "main" | "task";
@@ -30,6 +34,18 @@ export function buildSystemPrompt(opts: {
         ? `Aktueller Chat: Gruppe „${opts.conversation.title}“.`
         : `Aktueller Chat: dein Direkt-Chat mit ${opts.userName}.`,
     );
+  }
+  if (opts.about?.trim()) {
+    lines.push("");
+    lines.push(`## Über ${opts.userName} (von der Person selbst)`);
+    lines.push(opts.about.trim());
+  }
+  if (opts.extensions?.length) {
+    lines.push("");
+    lines.push("## Verbundene Dienste");
+    for (const e of opts.extensions) {
+      lines.push(`- ${e.name}: Werkzeuge \`${e.prefix}__…\`${e.accounts.length > 1 ? ` (Konten: ${e.accounts.join(", ")}; wähle mit \`_account\`)` : ""}`);
+    }
   }
   const team = opts.colleagues.filter((c) => c.id !== bot.id);
   if (team.length) {
@@ -68,6 +84,9 @@ export function renderParts(parts: MessagePart[], toolOutputMax = 300): string {
         break;
       case "tool":
         out.push(`[Werkzeug ${p.tool}: ${p.title}${p.output ? ` → ${truncate(p.output.replace(/\s+/g, " "), toolOutputMax)}` : ""}]`);
+        break;
+      case "ui":
+        out.push(`[Karte: ${truncate(uiText(p.blocks).replace(/\n/g, " · "), 400)}${p.response ? ` → beantwortet: ${p.response.label}` : ""}]`);
         break;
       case "task":
         out.push(`[Auftrag ${p.taskId}]`);

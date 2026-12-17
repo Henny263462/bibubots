@@ -1,4 +1,4 @@
-import { SPLIT, type MessagePart } from "@bibubots/shared";
+import { SPLIT, uiText, type MessagePart } from "@bibubots/shared";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Core } from "../../core.js";
 import { messages, undoTokens } from "../../db/schema.js";
@@ -14,7 +14,12 @@ const log = logger("orchestrator");
  * with `text`, then continue in a fresh working bubble.
  * `replyToId` undefined = automatic quote (first message of the turn, see shouldQuote).
  */
-export async function postMessage(core: Core, run: Run, text: string, opts: { replyToId?: string | null; push: boolean }): Promise<Bubble> {
+export async function postMessage(
+  core: Core,
+  run: Run,
+  text: string,
+  opts: { replyToId?: string | null; push: boolean; extra?: MessagePart[] },
+): Promise<Bubble> {
   const conversationId = run.conversationId!;
   const b = run.bubble;
   clearPersist(b);
@@ -23,7 +28,8 @@ export async function postMessage(core: Core, run: Run, text: string, opts: { re
     replyToId = run.sent.length === 0 && run.replyTrigger && (await shouldQuote(core, conversationId, run.replyTrigger)) ? run.replyTrigger.id : null;
   }
   b.replyToId = replyToId;
-  b.parts.push({ type: "text", text });
+  if (text) b.parts.push({ type: "text", text });
+  if (opts.extra?.length) b.parts.push(...opts.extra);
   b.sealed = true;
   const parts = finalParts(b);
   const old = b.message;
@@ -43,12 +49,23 @@ export async function postMessage(core: Core, run: Run, text: string, opts: { re
     });
     if (old) await dropWorkingMessage(core, run, old.id, b.message.id);
   }
-  b.visible = text;
+  const preview = text || extraPreview(opts.extra ?? []);
+  b.visible = preview;
   await core.chat.touchConversation(conversationId, parts);
   run.sent.push(b);
   nextBubble(run);
-  if (opts.push) void pushFor(core, run.userId, run.botId, conversationId, text);
+  if (opts.push) void pushFor(core, run.userId, run.botId, conversationId, preview);
   return b;
+}
+
+/** Push/preview text for a message without text: its card or its files. */
+export function extraPreview(parts: MessagePart[]): string {
+  const ui = parts.find((p) => p.type === "ui");
+  if (ui && ui.type === "ui") return uiText(ui.blocks).split("\n")[0] || "Karte";
+  const files = parts.filter((p) => p.type === "attachment");
+  if (files.length === 1 && files[0]!.type === "attachment") return `📎 ${files[0]!.name}`;
+  if (files.length > 1) return `📎 ${files.length} Dateien`;
+  return "";
 }
 
 async function hasNewerMessage(core: Core, conversationId: string, id: string): Promise<boolean> {
@@ -128,11 +145,12 @@ export async function postFallback(core: Core, run: Run) {
  */
 export async function sendMessage(
   host: RunHost,
-  opts: { userId: string; botId: string; sessionKey: string; conversationId: string; text: string; replyTo?: string },
+  opts: { userId: string; botId: string; sessionKey: string; conversationId: string; text: string; replyTo?: string; extra?: MessagePart[] },
 ): Promise<{ messageId: string; note: string }> {
   const { core } = host;
   const text = stripMarkers(opts.text);
-  if (!text) throw new Error("Leere Nachricht: schick Text oder gar nichts.");
+  const extra = opts.extra ?? [];
+  if (!text && !extra.length) throw new Error("Leere Nachricht: schick Text oder gar nichts.");
   let note = "";
   let replyToId: string | null | undefined;
   if (opts.replyTo) {
@@ -147,7 +165,7 @@ export async function sendMessage(
     const d = deferred<string | null>();
     host.enqueue(run, async () => {
       if (run.ended) return d.resolve(null);
-      const b = await postMessage(core, run, text, { ...(replyToId !== undefined ? { replyToId } : {}), push: true });
+      const b = await postMessage(core, run, text, { ...(replyToId !== undefined ? { replyToId } : {}), push: true, extra });
       d.resolve(b.message!.id);
     });
     void run.done.promise.then(() => d.resolve(null));
@@ -161,9 +179,9 @@ export async function sendMessage(
     userId: opts.userId,
     author: { kind: "bot", id: opts.botId },
     replyToId: replyToId ?? null,
-    parts: [{ type: "text", text }],
+    parts: [...(text ? [{ type: "text" as const, text }] : []), ...extra],
   });
-  void pushFor(core, opts.userId, opts.botId, conv.id, text);
+  void pushFor(core, opts.userId, opts.botId, conv.id, text || extraPreview(extra));
   void host.onNewMessage(conv as ConversationRow, msg).catch((e) => log.warn("wake after bot message failed", e));
   return { messageId: msg.id, note };
 }

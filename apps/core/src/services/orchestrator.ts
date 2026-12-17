@@ -196,7 +196,7 @@ export class Orchestrator implements EventHost {
   // ---------------------------------------------------------------- chat from a running turn
 
   /** `send_message`: post a finished message from the bot's running main turn (or standalone). */
-  async sendMessage(opts: { userId: string; botId: string; sessionKey: string; conversationId: string; text: string; replyTo?: string }) {
+  async sendMessage(opts: { userId: string; botId: string; sessionKey: string; conversationId: string; text: string; replyTo?: string; extra?: MessagePart[] }) {
     return sendMessage(this, opts);
   }
 

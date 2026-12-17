@@ -1,8 +1,7 @@
-import { ToolGroup, type Bot } from '@bibubots/shared';
+import type { Bot } from '@bibubots/shared';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
-import { TOOL_GROUP_LABEL } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { api, errorText } from '@/lib/session';
 import { showToast } from '@/lib/store';
@@ -11,8 +10,8 @@ import { useColors } from '@/lib/theme';
 import { Row, RowIcon, Section, ToggleRow } from '../ui';
 import { patchBot } from './use-bot-draft';
 
-/** "Erweitert": tool groups (part of the draft), own box and archive (immediate), delete (confirmed). */
-export function BotAdvanced({ bot, toolGroups, onToolGroups }: { bot: Bot; toolGroups: ToolGroup[]; onToolGroups: (g: ToolGroup[]) => void }) {
+/** "Erweitert": own box and archive (immediate), delete (confirmed). Every bot can use every tool. */
+export function BotAdvanced({ bot }: { bot: Bot }) {
   const c = useColors();
 
   function remove() {
@@ -37,18 +36,6 @@ export function BotAdvanced({ bot, toolGroups, onToolGroups }: { bot: Bot; toolG
 
   return (
     <>
-      <Section title="Werkzeuge" footer="Kritische Aktionen (Senden, Löschen, Bezahlen …) fragen immer erst nach.">
-        {ToolGroup.options.map((g, i) => (
-          <ToggleRow
-            key={g}
-            first={i === 0}
-            title={TOOL_GROUP_LABEL[g]?.label ?? g}
-            subtitle={TOOL_GROUP_LABEL[g]?.hint}
-            value={toolGroups.includes(g)}
-            onChange={(on) => onToolGroups(on ? [...toolGroups, g] : toolGroups.filter((x) => x !== g))}
-          />
-        ))}
-      </Section>
       <Section title="Erweitert">
         <ToggleRow
           first

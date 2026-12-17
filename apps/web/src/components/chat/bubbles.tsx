@@ -13,6 +13,7 @@ import { QuoteBlock } from "./quote";
 import { SuggestionCard } from "./suggestion-card";
 import { TaskCard } from "./task-card";
 import { ToolStep } from "./tool-step";
+import { UiCard } from "./ui/ui-card";
 import { stepParts } from "./worklog";
 
 type ToolPart = Extract<MessagePart, { type: "tool" }>;
@@ -37,7 +38,12 @@ export function botLayout(m: Message, showSteps: boolean) {
   const hasText = m.parts.some((p) => p.type === "text" && p.text.length > 0);
   const other = m.parts.some(
     (p) =>
-      p.type === "attachment" || p.type === "task" || p.type === "approval" || p.type === "suggestion" || (showSteps && (p.type === "notice" || p.type === "tool" || p.type === "thinking")),
+      p.type === "attachment" ||
+      p.type === "ui" ||
+      p.type === "task" ||
+      p.type === "approval" ||
+      p.type === "suggestion" ||
+      (showSteps && (p.type === "notice" || p.type === "tool" || p.type === "thinking")),
   );
   return { bubble: hasText, visible: hasText || other || m.status === "error", steps: stepParts(m.parts).length };
 }
@@ -112,6 +118,8 @@ export function BotBody({ message, showSteps, pos, onJump }: { message: Message;
         switch (p.type) {
           case "attachment":
             return <AttachmentView key={s.key} part={p} />;
+          case "ui":
+            return <UiCard key={s.key} message={message} part={p} />;
           case "task":
             return (
               <div key={s.key} className="w-full max-w-[min(100%,480px)]">

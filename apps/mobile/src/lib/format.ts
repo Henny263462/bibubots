@@ -61,19 +61,6 @@ export const EFFORT_LABEL: Record<string, string> = {
   max: 'Maximal',
 };
 
-export const TOOL_GROUP_LABEL: Record<string, { label: string; hint: string }> = {
-  chat: { label: 'Chat', hint: 'Nachrichten senden, reagieren' },
-  bots: { label: 'Bots', hint: 'Andere Bots anschreiben und erstellen' },
-  tasks: { label: 'Aufträge', hint: 'Längere Arbeit parallel starten' },
-  memory: { label: 'Gedächtnis', hint: 'Merken und erinnern' },
-  routines: { label: 'Routinen', hint: 'Zeitgesteuerte Aufgaben' },
-  skills: { label: 'Skills', hint: 'Wiederverwendbare Abläufe' },
-  browser: { label: 'Browser', hint: 'Webseiten bedienen' },
-  screen: { label: 'Bildschirm', hint: 'Maus und Tastatur (Computer Use)' },
-  web: { label: 'Websuche', hint: 'Suchen und Seiten lesen' },
-  notify: { label: 'Benachrichtigen', hint: 'Push an dich senden' },
-};
-
 export const RISK_LABEL: Record<string, string> = {
   read: 'Lesen',
   write: 'Schreiben',

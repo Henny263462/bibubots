@@ -135,7 +135,7 @@ export function GroupMembers({ conversation: c }: { conversation: Conversation }
           return (
             <ListRow
               key={id}
-              onClick={() => openBotSettings(id, "profile", { fromGroupId: c.id })}
+              onClick={() => openBotSettings(id, "general", { fromGroupId: c.id })}
               leading={<BotAvatar botId={id} size={36} statusDot />}
               title={b?.name ?? "Bot"}
               subtitle={b?.role || b?.description}

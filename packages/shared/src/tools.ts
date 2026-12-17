@@ -1,32 +1,18 @@
 import { z } from "zod";
-import { BotAppearance, Effort, Risk, ToolGroup } from "./entities";
+import { BotAppearance, Effort, ToolGroup } from "./entities";
+import { def, type ToolDef } from "./tool-def";
+import { BOX_TOOLS } from "./tools-box";
+import { UI_CATALOG } from "./ui";
 
 /**
  * Catalog of the tools served by the core MCP gateway (`/mcp`).
- * - `group` decides visibility (a bot only sees groups in its `toolGroups`; "chat", "tasks", "memory" are always on).
+ * - `group` sorts tools for search; every bot may use every group ("meta" only matters for harnesses without tool search).
  * - `risk` feeds the policy engine (defaults: read/write → allow, external/destructive/payment/privilege → ask).
  * - `alwaysLoad` marks the few core tools loaded upfront; everything else is found via tool search.
  * - `box: true` tools are executed by the box-agent (`tool.exec`) on the bot's display.
  * Descriptions are written for the model: keywords first, short.
  */
-export interface ToolDef<S extends z.ZodTypeAny = z.ZodTypeAny> {
-  name: string;
-  group: ToolGroup | "meta";
-  risk: Risk;
-  alwaysLoad?: boolean;
-  box?: boolean;
-  /** Needs the exclusive screen lease (computer use). */
-  needsScreen?: boolean;
-  description: string;
-  input: S;
-}
-
-const def = <S extends z.ZodTypeAny>(d: ToolDef<S>) => d;
-
-const Ref = z.object({
-  ref: z.string().optional().describe("Element ref from browser_snapshot"),
-  selector: z.string().optional().describe("CSS selector, if no ref"),
-});
+export type { ToolDef } from "./tool-def";
 
 export const TOOLS = [
   // ---- chat ----
@@ -36,9 +22,23 @@ export const TOOLS = [
     risk: "write",
     alwaysLoad: true,
     description:
-      "Reply in the current chat: posts one finished chat message to the person right away. The only way the person sees anything from you – your normal text is a private note. Short (markdown ok), one thought per message; call several times for several messages. replyTo quotes a message (short ref like \"#a1b2\").",
+      "Reply in the current chat: posts one finished chat message to the person right away. The only way the person sees anything from you – your normal text is a private note. Short (markdown ok), one thought per message; call several times for several messages. replyTo quotes a message (short ref like \"#a1b2\"). files attaches files from your box (paths relative to your working directory or absolute under /home/bibu), e.g. a PDF or spreadsheet you made.",
     input: z.object({
-      text: z.string().min(1).max(8000).describe("Message text (markdown), short"),
+      text: z.string().max(8000).default("").describe("Message text (markdown), short. May be empty when files are attached."),
+      replyTo: z.string().optional().describe("Message to quote: short ref \"#a1b2\" or full id"),
+      files: z.array(z.string().max(1000)).max(10).optional().describe("Files from your box to attach"),
+    }),
+  }),
+  def({
+    name: "send_ui",
+    group: "chat",
+    risk: "write",
+    alwaysLoad: true,
+    description:
+      "Reply in the current chat with an interactive card from the BibuBots UI library: lists of e-mails, contact cards, appointments, weather, charts (bar/line/area/pie/donut), tables, key facts, checklists, buttons and small forms. Use it whenever structure helps more than prose (overviews, choices, numbers). Blocks: top-level blocks; `card` and `columns` group leaf blocks. Buttons, forms and item actions come back to you as a reply of the person (\"Auswahl: …\"). Keep text in German and short. Optional `text` shows as a normal bubble above the card.",
+    input: z.object({
+      text: z.string().max(4000).optional().describe("Short message above the card (markdown)"),
+      blocks: z.array(z.object({ type: z.string() }).passthrough()).min(1).max(20).describe(UI_CATALOG),
       replyTo: z.string().optional().describe("Message to quote: short ref \"#a1b2\" or full id"),
     }),
   }),
@@ -84,7 +84,7 @@ export const TOOLS = [
     group: "bots",
     risk: "write",
     description:
-      "Create a new bot (teammate) for the person with name, role, description, instructions and look. Its tool groups are capped to your own.",
+      "Create a new bot (teammate) for the person with name, role, description, instructions and look. Every bot can use all tools.",
     input: z.object({
       name: z.string().min(1).max(40),
       role: z.string().max(60).default(""),
@@ -93,7 +93,6 @@ export const TOOLS = [
       appearance: BotAppearance.partial().optional(),
       harness: z.string().optional(),
       model: z.string().optional(),
-      toolGroups: z.array(ToolGroup).optional(),
     }),
   }),
   def({
@@ -275,153 +274,7 @@ export const TOOLS = [
     }),
   }),
 
-  // ---- browser (box, CDP, parallel tabs) ----
-  def({
-    name: "browser_open",
-    group: "browser",
-    risk: "read",
-    box: true,
-    description: "Open a URL in your browser (own tab, shared logins of your browser profile).",
-    input: z.object({ url: z.string() }),
-  }),
-  def({
-    name: "browser_snapshot",
-    group: "browser",
-    risk: "read",
-    box: true,
-    description: "Read the current page as text with element refs for clicking/typing.",
-    input: z.object({}),
-  }),
-  def({
-    name: "browser_click",
-    group: "browser",
-    risk: "write",
-    box: true,
-    description: "Click an element on the page (by ref from browser_snapshot or CSS selector).",
-    input: Ref,
-  }),
-  def({
-    name: "browser_type",
-    group: "browser",
-    risk: "write",
-    box: true,
-    description: "Type text into a field; submit=true presses Enter. Never type passwords: ask the person to take over the screen.",
-    input: Ref.extend({ text: z.string(), submit: z.boolean().default(false) }),
-  }),
-  def({
-    name: "browser_press",
-    group: "browser",
-    risk: "write",
-    box: true,
-    description: "Press a key in the page (Enter, Escape, Tab, ArrowDown, …).",
-    input: z.object({ key: z.string() }),
-  }),
-  def({
-    name: "browser_screenshot",
-    group: "browser",
-    risk: "read",
-    box: true,
-    description: "Screenshot of your current browser tab.",
-    input: z.object({ fullPage: z.boolean().default(false) }),
-  }),
-  def({
-    name: "browser_tabs",
-    group: "browser",
-    risk: "read",
-    box: true,
-    description: "List open tabs; switch=index focuses a tab.",
-    input: z.object({ switch: z.number().int().optional() }),
-  }),
-
-  // ---- screen (exclusive lease + computer use) ----
-  def({
-    name: "screen_request",
-    group: "screen",
-    risk: "read",
-    description: "Request the bot's screen for mouse/keyboard work (computer use). Returns granted, queued or conflict.",
-    input: z.object({ reason: z.string(), minutes: z.number().int().min(1).max(60).default(5) }),
-  }),
-  def({
-    name: "screen_release",
-    group: "screen",
-    risk: "read",
-    description: "Release the screen when you are done with computer use.",
-    input: z.object({}),
-  }),
-  def({
-    name: "screen_status",
-    group: "screen",
-    risk: "read",
-    description: "Who holds the screen, who waits, extra screens.",
-    input: z.object({}),
-  }),
-  def({
-    name: "screen_assign",
-    group: "screen",
-    risk: "write",
-    description: "(Main bot) Give the screen to a waiting task; the current holder is paused.",
-    input: z.object({ taskId: z.string() }),
-  }),
-  def({
-    name: "screen_queue",
-    group: "screen",
-    risk: "write",
-    description: "(Main bot) Let a requesting task wait in line for the screen.",
-    input: z.object({ taskId: z.string() }),
-  }),
-  def({
-    name: "screen_open_extra",
-    group: "screen",
-    risk: "write",
-    description: "(Main bot) Open an extra temporary screen for a task (copy of your browser profile), if the limit allows.",
-    input: z.object({ taskId: z.string() }),
-  }),
-  def({
-    name: "computer_screenshot",
-    group: "screen",
-    risk: "read",
-    box: true,
-    needsScreen: true,
-    description: "Screenshot of your screen (computer use). Requires holding the screen.",
-    input: z.object({}),
-  }),
-  def({
-    name: "computer_click",
-    group: "screen",
-    risk: "write",
-    box: true,
-    needsScreen: true,
-    description: "Click at x,y on your screen.",
-    input: z.object({ x: z.number(), y: z.number(), button: z.enum(["left", "right", "middle"]).default("left"), double: z.boolean().default(false) }),
-  }),
-  def({
-    name: "computer_type",
-    group: "screen",
-    risk: "write",
-    box: true,
-    needsScreen: true,
-    description: "Type text on your screen. Never type passwords.",
-    input: z.object({ text: z.string() }),
-  }),
-  def({
-    name: "computer_key",
-    group: "screen",
-    risk: "write",
-    box: true,
-    needsScreen: true,
-    description: "Press keys, e.g. 'ctrl+l', 'Return', 'alt+Tab'.",
-    input: z.object({ keys: z.string() }),
-  }),
-  def({
-    name: "computer_scroll",
-    group: "screen",
-    risk: "read",
-    box: true,
-    needsScreen: true,
-    description: "Scroll at x,y by dx,dy.",
-    input: z.object({ x: z.number(), y: z.number(), dx: z.number().default(0), dy: z.number().default(3) }),
-  }),
-
+  ...BOX_TOOLS,
   // ---- web (Firecrawl) ----
   def({
     name: "web_search",
@@ -447,13 +300,14 @@ export const TOOLS = [
     input: z.object({ title: z.string().max(80), body: z.string().max(300), urgent: z.boolean().default(false) }),
   }),
 
-  // ---- meta (only for harnesses without native tool search) ----
+  // ---- meta: tool search for harnesses without native search; elsewhere for tools added mid-session ----
   def({
     name: "tools_search",
     group: "meta",
     risk: "read",
     alwaysLoad: true,
-    description: "Find tools by keywords (e.g. 'browser click', 'routine', 'memory'). Returns names, descriptions and JSON input schemas.",
+    description:
+      "Find tools by keywords (e.g. 'gmail search', 'browser click', 'routine'). Also finds tools of extensions the person connected after this session started. Returns names, descriptions and JSON input schemas.",
     input: z.object({ query: z.string(), limit: z.number().int().min(1).max(10).default(5) }),
   }),
   def({
@@ -461,13 +315,16 @@ export const TOOLS = [
     group: "meta",
     risk: "read",
     alwaysLoad: true,
-    description: "Call a tool found with tools_search by name with JSON args.",
+    description: "Call a tool found with tools_search by name with JSON args (works for every tool, also ones missing from your tool list).",
     input: z.object({ name: z.string(), args: z.record(z.string(), z.unknown()).default({}) }),
   }),
 ] as const satisfies readonly ToolDef[];
 
 export type ToolName = (typeof TOOLS)[number]["name"];
 
-export const ALWAYS_ON_GROUPS: readonly ToolGroup[] = ["chat", "tasks", "memory", "extensions"];
+/** Every bot has every group (per-bot tool selection was removed). */
+export const ALL_TOOL_GROUPS: readonly ToolGroup[] = ToolGroup.options;
+/** @deprecated kept for older imports; all groups are on. */
+export const ALWAYS_ON_GROUPS: readonly ToolGroup[] = ALL_TOOL_GROUPS;
 
 export const toolByName = (name: string): ToolDef | undefined => TOOLS.find((t) => t.name === name);

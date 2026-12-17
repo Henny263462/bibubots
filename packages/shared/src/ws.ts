@@ -8,6 +8,7 @@ import {
   Reaction,
   Routine,
   Screen,
+  User,
   Task,
 } from "./entities";
 import { StorageServerEvents } from "./storage";
@@ -36,6 +37,8 @@ export const ServerEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("conversation.updated"), conversation: Conversation }),
   z.object({ type: z.literal("conversation.deleted"), conversationId: z.string() }),
   z.object({ type: z.literal("bot.updated"), bot: Bot }),
+  /** Own profile changed (name), e.g. from another device. */
+  z.object({ type: z.literal("user.updated"), user: User }),
   z.object({ type: z.literal("bot.deleted"), botId: z.string() }),
   z.object({ type: z.literal("task.updated"), task: Task }),
   z.object({ type: z.literal("approval.updated"), approval: Approval }),

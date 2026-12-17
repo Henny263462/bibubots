@@ -62,6 +62,8 @@ export function registerFileRoutes(app: Hono<AppEnv>, core: Core) {
         "cache-control": "private, max-age=86400",
         "referrer-policy": "no-referrer",
         "x-content-type-options": "nosniff",
+        // Files can come from bots (e.g. an SVG): never let them run scripts in the app origin.
+        ...(row.mime === "application/pdf" ? {} : { "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; media-src 'self'" }),
       },
     });
   });

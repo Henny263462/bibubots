@@ -16,7 +16,8 @@ import {
   type Skill,
   type Task,
   type TaskStatus,
-  type ToolGroup,
+  ALL_TOOL_GROUPS,
+  uiText,
   type User,
 } from "@bibubots/shared";
 import type * as s from "../db/schema.js";
@@ -55,7 +56,7 @@ export const toBot = (b: BotRow): Bot => ({
   harness: b.harness,
   model: b.model,
   ...(b.effort ? { effort: b.effort as Effort } : {}),
-  toolGroups: b.toolGroups as ToolGroup[],
+  toolGroups: [...ALL_TOOL_GROUPS],
   isolated: b.isolated,
   createdByBotId: b.createdByBotId,
   status: b.status as BotStatus,
@@ -178,6 +179,7 @@ export function previewOf(parts: MessagePart[]): string {
   }
   for (const p of parts) {
     if (p.type === "attachment") return `📎 ${p.name}`;
+    if (p.type === "ui") return (uiText(p.blocks).split("\n")[0] || "Karte").slice(0, 140);
     if (p.type === "task") return "🔄 Auftrag";
     if (p.type === "approval") return "Freigabe nötig";
     if (p.type === "notice") return p.text.slice(0, 140);

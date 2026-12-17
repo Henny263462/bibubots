@@ -1,13 +1,24 @@
-import type { MessagePart } from "@bibubots/shared";
+import { UiBlock, uiActions, type MessagePart } from "@bibubots/shared";
+import { z } from "zod";
+import { importBotFiles } from "../services/bot-files.js";
 import { textOf } from "../services/serialize.js";
-import { berlinTime, shortRef, truncate } from "../util.js";
+import { berlinTime, errorMessage, shortRef, truncate } from "../util.js";
 import { fail, mainConversation, ok, type Handler } from "./tool-ctx.js";
 
-/** Chat tools: send_message (reply in the current chat), chat_react, chat_send (other chats / bots), chat_history. */
+/** Chat tools: send_message (reply, optionally with files), send_ui (interactive card), chat_react, chat_send (other chats / bots), chat_history. */
 export const CHAT_HANDLERS: Record<string, Handler> = {
-  async send_message(ctx, i: { text: string; replyTo?: string }) {
+  async send_message(ctx, i: { text: string; replyTo?: string; files?: string[] }) {
     const conversationId = await mainConversation(ctx);
     if (!conversationId || ctx.b.taskId) return fail("send_message gibt es nur im Chat. Für andere Chats nimm chat_send.");
+    let extra: MessagePart[] = [];
+    if (i.files?.length) {
+      try {
+        extra = await importBotFiles(ctx.core, ctx.bot, i.files);
+      } catch (e) {
+        return fail(`Anhang: ${errorMessage(e)} Nichts gesendet.`);
+      }
+    }
+    if (!i.text.trim() && !extra.length) return fail("Leere Nachricht: schick Text, Dateien oder gar nichts.");
     const res = await ctx.core.orchestrator.sendMessage({
       userId: ctx.b.userId,
       botId: ctx.bot.id,
@@ -15,8 +26,33 @@ export const CHAT_HANDLERS: Record<string, Handler> = {
       conversationId,
       text: i.text,
       ...(i.replyTo ? { replyTo: i.replyTo } : {}),
+      extra,
     });
-    return ok(`Gesendet (${shortRef(res.messageId)}).${res.note}`);
+    const files = extra.length ? ` Mit ${extra.length === 1 ? "1 Datei" : `${extra.length} Dateien`}.` : "";
+    return ok(`Gesendet (${shortRef(res.messageId)}).${files}${res.note}`);
+  },
+
+  async send_ui(ctx, i: { text?: string; blocks: unknown[]; replyTo?: string }) {
+    const conversationId = await mainConversation(ctx);
+    if (!conversationId || ctx.b.taskId) return fail("send_ui gibt es nur im Chat.");
+    const parsed = z.array(UiBlock).min(1).max(20).safeParse(i.blocks);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.slice(0, 8).map((x) => `blocks.${x.path.join(".")}: ${x.message}`);
+      return fail(`Karte ungültig, nichts gesendet:\n${issues.join("\n")}\nPrüfe die Felder gegen den Katalog in der Beschreibung von send_ui.`);
+    }
+    const ids = [...uiActions(parsed.data).keys()];
+    if (new Set(ids).size !== ids.length) return fail("Karte ungültig: Aktions-IDs (Buttons, Formulare, Einträge) müssen eindeutig sein.");
+    const res = await ctx.core.orchestrator.sendMessage({
+      userId: ctx.b.userId,
+      botId: ctx.bot.id,
+      sessionKey: ctx.b.sessionKey,
+      conversationId,
+      text: i.text ?? "",
+      ...(i.replyTo ? { replyTo: i.replyTo } : {}),
+      extra: [{ type: "ui", blocks: parsed.data }],
+    });
+    const wait = ids.length ? " Tippt die Person etwas an, bekommst du das als ihre Antwort („Auswahl: …“)." : "";
+    return ok(`Karte gesendet (${shortRef(res.messageId)}).${wait}${res.note}`);
   },
 
   async chat_react(ctx, i: { messageId: string; emoji: string }) {

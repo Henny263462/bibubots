@@ -5,6 +5,7 @@ import { registerApiRoutes } from "./routes/api.js";
 import { registerExtensionRoutes } from "./routes/extensions.js";
 import { registerBoxSpaceRoutes } from "./routes/box-space.js";
 import { registerFileRoutes } from "./routes/files.js";
+import { registerMeRoutes } from "./routes/me.js";
 import { registerStorageRoutes } from "./routes/storage.js";
 import type { AppEnv } from "./routes/helpers.js";
 import { registerWsRoutes } from "./routes/ws.js";
@@ -41,6 +42,7 @@ export function createApp(core: Core) {
   registerFileRoutes(app, core);
   registerExtensionRoutes(app, core);
   registerApiRoutes(app, core);
+  registerMeRoutes(app, core);
   // Box page: files, desktop, terminals of the person's own box.
   registerBoxSpaceRoutes(app, core);
   registerStorageRoutes(app, core);

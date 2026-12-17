@@ -49,7 +49,8 @@ class CodexServer {
   private peer: JsonRpcPeer | null = null;
   private starting: Promise<JsonRpcPeer> | null = null;
   readonly listeners = new Map<string, ThreadListener>();
-  /** Account-level notifications (rate limits) go to every active turn. */
+  /** Threads this app-server process has loaded (started or resumed). */
+  readonly loaded = new Set<string>();
 
   async get(): Promise<JsonRpcPeer> {
     if (this.peer && !this.peer.isClosed) return this.peer;
@@ -85,6 +86,7 @@ class CodexServer {
       if (this.peer === peer) this.peer = null;
       for (const l of this.listeners.values()) l.onExit(`codex app-server beendet (${code ?? signal})`);
       this.listeners.clear();
+      this.loaded.clear();
     });
     child.on("error", (e) => {
       log.error("codex app-server error", { error: errMsg(e) });
@@ -111,6 +113,26 @@ class CodexServer {
     if (l) return l.onServerRequest(method, params);
     if (method === R.commandApproval || method === R.fileChangeApproval) return { decision: CodexDecision.decline };
     throw new JsonRpcError(-32601, `unsupported request ${method}`);
+  }
+
+  /**
+   * Unload a thread this process still holds, so the next resume applies the new config (MCP token,
+   * tool list, system prompt). Best effort: if it stays loaded, the resume keeps the old settings.
+   */
+  async unload(peer: JsonRpcPeer, threadId: string): Promise<void> {
+    if (!this.loaded.has(threadId)) return;
+    this.loaded.delete(threadId);
+    try {
+      await peer.request(M.threadUnsubscribe, { threadId }, 10_000);
+      for (let i = 0; i < 15; i++) {
+        const res = await peer.request<unknown>(M.threadLoadedList, {}, 5_000);
+        if (!JSON.stringify(res ?? null).includes(threadId)) return;
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      log.warn("codex thread still loaded after unsubscribe", { threadId });
+    } catch (e) {
+      log.debug("codex unsubscribe failed", { threadId, error: errMsg(e) });
+    }
   }
 
   async stop(): Promise<void> {
@@ -214,6 +236,7 @@ export class CodexAdapter implements HarnessAdapter {
         };
         let resp: CodexThreadResponse;
         if (p.resumeSessionId) {
+          await server.unload(peer, p.resumeSessionId);
           try {
             resp = await peer.request<CodexThreadResponse>(M.threadResume, { ...threadParams, threadId: p.resumeSessionId, excludeTurns: true }, 60_000);
           } catch (e) {
@@ -225,6 +248,7 @@ export class CodexAdapter implements HarnessAdapter {
           resp = await peer.request<CodexThreadResponse>(M.threadStart, threadParams, 60_000);
         }
         threadId = resp.thread.id;
+        server.loaded.add(threadId);
         events.push({ type: "session", nativeSessionId: threadId });
         server.listeners.set(threadId, listener);
         if (ctx.signal.aborted || interruptRequested) {

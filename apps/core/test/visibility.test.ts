@@ -6,26 +6,28 @@ import { callableTools, searchTools, visibleTools } from "../src/mcp/visibility.
 const names = (t: { name: string }[]) => t.map((x) => x.name);
 
 describe("tool visibility", () => {
-  it("always-on groups + bot groups only", () => {
-    const v = names(visibleTools(["web"], { mode: "native", isTask: false }));
+  it("every bot sees every tool; native mode keeps tools_search/tools_call for tools added later", () => {
+    const v = names(visibleTools({ mode: "native", isTask: false }));
     expect(v).toContain("chat_send");
+    expect(v).toContain("send_ui");
     expect(v).toContain("task_start");
-    expect(v).toContain("memory_search");
     expect(v).toContain("web_search");
-    expect(v).not.toContain("browser_open");
-    expect(v).not.toContain("routine_create");
-    expect(v).not.toContain("tools_search");
+    expect(v).toContain("browser_open");
+    expect(v).toContain("routine_create");
+    expect(v).toContain("tools_search");
+    expect(v).toContain("tools_call");
   });
 
   it("meta mode exposes only alwaysLoad tools + tools_search/tools_call", () => {
-    const v = names(visibleTools(["web", "browser", "routines"], { mode: "meta", isTask: false }));
-    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "send_message", "task_start", "task_status", "tools_call", "tools_search"].sort());
+    const v = names(visibleTools({ mode: "meta", isTask: false }));
+    expect(v.sort()).toEqual(["chat_react", "chat_send", "memory_search", "send_message", "send_ui", "task_start", "task_status", "tools_call", "tools_search"].sort());
   });
 
   it("tasks cannot start tasks, chat or decide about screens", () => {
-    const v = names(callableTools(["screen"], { isTask: true }));
+    const v = names(callableTools({ isTask: true }));
     expect(v).not.toContain("task_start");
     expect(v).not.toContain("send_message");
+    expect(v).not.toContain("send_ui");
     expect(v).not.toContain("screen_assign");
     expect(v).toContain("screen_request");
     expect(v).toContain("computer_click");
@@ -43,7 +45,7 @@ describe("tool visibility", () => {
   });
 
   it("tools_search scores name, group and description", () => {
-    const all = callableTools(["browser", "routines", "web", "screen"], { isTask: false });
+    const all = callableTools({ isTask: false });
     expect(searchTools(all, "browser click", 3)[0]?.name).toBe("browser_click");
     expect(names(searchTools(all, "routine", 5))).toContain("routine_create");
     expect(searchTools(all, "web search", 1)[0]?.name).toBe("web_search");

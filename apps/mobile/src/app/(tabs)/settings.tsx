@@ -8,6 +8,7 @@ import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-nati
 import { Button, Header, NavRow, Row, Section, Segmented, ToggleRow, Txt } from '@/components/ui';
 import { HarnessLogo } from '@/components/harness-logo';
 import { Icon } from '@/components/icon';
+import { ProfileSection } from '@/components/settings/profile-section';
 import { haptic } from '@/lib/haptics';
 import { qk } from '@/lib/query';
 import { getPushStatus, registerPush, type PushStatus } from '@/lib/push';
@@ -26,7 +27,6 @@ const AUTH_LABEL: Record<HarnessAuthState['status'], string> = {
 
 export default function SettingsScreen() {
   const c = useColors();
-  const user = useApp((s) => s.user);
   const settings = useApp((s) => s.settings);
   const liveAuth = useApp((s) => s.harnessAuth);
   const instance = useApp((s) => s.instance);
@@ -121,9 +121,7 @@ export default function SettingsScreen() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <Header large title="Einstellungen" />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, paddingBottom: space.xl }} contentInsetAdjustmentBehavior="automatic">
-        <Section title="Konto">
-          <Row first title={user?.name ?? '–'} subtitle={user ? `${user.email}${user.role === 'admin' ? ' · Admin' : ''}` : undefined} />
-        </Section>
+        <ProfileSection />
 
         <Section title="Darstellung">
           <View style={{ padding: space.md }}>
