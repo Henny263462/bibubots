@@ -102,13 +102,9 @@ export function createApplyEvent(set: Set, get: Get, placeMessage: PlaceMessage)
         if (e.message.author.kind === "bot" && e.message.author.id && !e.message.taskId) {
           const { conversationId } = e.message;
           const botId = e.message.author.id;
-          if (e.message.status === "streaming") {
-            if (get().activity[conversationId]?.[botId]) touchActivity(conversationId, botId);
-          } else if (e.type === "message.updated") {
-            // The answer is done; a later "bot.activity" re-adds the bot if it keeps going.
-            const activity = withoutActivity(get().activity, conversationId, botId);
-            if (activity) set({ activity });
-          }
+          // A finished bubble does not end the turn (the bot may send more): only "bot.activity" idle
+          // (always sent when a run ends) or the stale timeout clear it, so the status doesn't flicker.
+          if (get().activity[conversationId]?.[botId]) touchActivity(conversationId, botId);
         }
         if (e.type === "message.updated" && e.message.status !== "streaming" && e.message.author.kind === "bot" && !e.message.taskId) {
           const c = s.conversations[e.message.conversationId];

@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TextInput, View, type TextInputSelectionChangeEvent } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { haptic } from '@/lib/haptics';
 import { api } from '@/lib/session';
@@ -37,29 +37,16 @@ export interface SendPayload {
   replyToId?: string;
 }
 
-/** Send ↔ stop morph: the arrow scales out while the square scales in. */
-function SendButton({ mode, disabled, onPress }: { mode: 'send' | 'stop'; disabled: boolean; onPress: () => void }) {
+function SendButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
   const c = useColors();
-  const p = useSharedValue(mode === 'stop' ? 1 : 0);
-  useEffect(() => {
-    p.set(withTiming(mode === 'stop' ? 1 : 0, { duration: motion.base, easing: motion.ease }));
-  }, [mode, p]);
-  const arrow = useAnimatedStyle(() => ({ opacity: 1 - p.get(), transform: [{ scale: 1 - 0.4 * p.get() }, { rotate: `${p.get() * 90}deg` }] }));
-  const square = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ scale: 0.6 + 0.4 * p.get() }] }));
-  const off = disabled && mode === 'send';
   return (
     <Press
       onPress={onPress}
-      disabled={off}
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={mode === 'stop' ? 'Stoppen' : 'Senden'}
-      style={[styles.send, { backgroundColor: off ? c.surface2 : c.accent }]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.center, arrow]}>
-        <Icon name="arrow-up" size={20} strokeWidth={2.2} color={off ? c.muted : c.onAccent} />
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.center, square]}>
-        <View style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: c.onAccent }} />
-      </Animated.View>
+      accessibilityLabel="Senden"
+      style={[styles.send, styles.center, { backgroundColor: disabled ? c.surface2 : c.accent }]}>
+      <Icon name="arrow-up" size={20} strokeWidth={2.2} color={disabled ? c.muted : c.onAccent} />
     </Press>
   );
 }
@@ -76,12 +63,9 @@ export function Composer({
   conversationId,
   bots,
   isGroup,
-  running,
-  steer = false,
   replyTo,
   onCancelReply,
   onSend,
-  onStop,
   modelLabel,
   modelHarness,
   onModelPress,
@@ -90,13 +74,9 @@ export function Composer({
   conversationId: string;
   bots: Bot[];
   isGroup: boolean;
-  running: boolean;
-  /** The running harness accepts steering: new messages join the current answer. */
-  steer?: boolean;
   replyTo: Message | null;
   onCancelReply: () => void;
   onSend: (p: SendPayload) => Promise<boolean>;
-  onStop: () => void;
   modelLabel?: string;
   /** Harness id of the model chip (provider logo). */
   modelHarness?: string;
@@ -269,14 +249,6 @@ export function Composer({
         </Animated.View>
       ) : null}
 
-      {running && canSend ? (
-        <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} exiting={FadeOut.duration(motion.fast).easing(motion.ease)} style={styles.hint}>
-          <Txt variant="tiny" muted>
-            {steer ? 'Wird an die laufende Antwort angehängt' : 'Wird nach der laufenden Antwort beantwortet'}
-          </Txt>
-        </Animated.View>
-      ) : null}
-
       <Glass style={styles.pill} interactive>
         <TextInput
           ref={inputRef}
@@ -311,12 +283,7 @@ export function Composer({
             </Press>
           ) : null}
           <View style={{ flex: 1 }} />
-          {running && canSend ? (
-            <Animated.View entering={FadeIn.duration(motion.fast).easing(motion.ease)} exiting={FadeOut.duration(motion.fast).easing(motion.ease)}>
-              <SendButton mode="send" disabled={false} onPress={() => void send()} />
-            </Animated.View>
-          ) : null}
-          <SendButton mode={running ? 'stop' : 'send'} disabled={!canSend} onPress={running ? onStop : () => void send()} />
+          <SendButton disabled={!canSend} onPress={() => void send()} />
         </View>
       </Glass>
     </Animated.View>
@@ -334,7 +301,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   reply: { flexDirection: 'row', alignItems: 'center', gap: 8, borderLeftWidth: 3, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 8 },
   fileChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 10, paddingVertical: 8 },
-  hint: { paddingHorizontal: 14, marginBottom: 6 },
   tray: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   trayBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth * 2, paddingHorizontal: 16, height: 40 },
   popover: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth * 2, marginBottom: 8, overflow: 'hidden' },

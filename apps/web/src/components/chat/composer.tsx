@@ -8,8 +8,7 @@ import { toast } from "sonner";
 import { useShallow } from "zustand/react/shallow";
 import { HarnessChip } from "@/components/bots/harness-chip";
 import { Tooltip } from "@/components/ui/tooltip";
-import { api } from "@/lib/api";
-import { cn, errorMessage } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { partsText, useApp } from "@/store/app";
 import { AttachmentChip, type AttachmentsApi } from "./composer-attachments";
 import { MENTION_RE, MentionList } from "./mention-list";
@@ -27,26 +26,6 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
   const setReplyTo = useApp((s) => s.setReplyTo);
   const bot = useApp((s) => (conversation.botId ? s.bots[conversation.botId] : undefined));
   const killSwitch = useApp((s) => s.settings?.killSwitch ?? false);
-  // Which bots are answering right now (activity, or a still-streaming last message).
-  const runningBotIds = useApp(
-    useShallow((s) => {
-      const act = s.activity[convId];
-      if (act && Object.keys(act).length > 0) return Object.keys(act);
-      const ids = s.convMessages[convId]?.ids;
-      const last = ids ? s.messages[ids[ids.length - 1] ?? ""] : undefined;
-      return last?.status === "streaming" && last.author.id ? [last.author.id] : [];
-    }),
-  );
-  const running = runningBotIds.length > 0;
-  // Steer: the harness accepts input mid-turn, so a message is appended to the running answer.
-  const steer = useApp((s) => {
-    if (!running) return false;
-    const defs = s.instance?.harnesses ?? [];
-    return runningBotIds.every((id) => {
-      const b = s.bots[id];
-      return !!b && !!defs.find((h) => h.id === b.harness)?.supportsSteer;
-    });
-  });
   const memberBots = useApp(
     useShallow((s) =>
       conversation.kind === "group"
@@ -62,7 +41,6 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [mention, setMention] = useState<{ query: string; index: number } | null>(null);
-  const [stopping, setStopping] = useState(false);
 
   // Auto-grow up to ~40% of the viewport.
   const fitHeight = useCallback(() => {
@@ -128,11 +106,6 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
   const uploading = attachments.items.some((a) => a.status === "uploading");
   const ready = attachments.items.filter((a) => a.status === "done" && a.info);
   const canSend = (draft.trim().length > 0 || ready.length > 0) && !uploading;
-  // Steer harnesses keep a separate send button next to stop; others morph send ↔ stop.
-  const showStop = running && (steer || (!canSend && !uploading));
-  const showSendBesideStop = running && steer;
-  const runningHint = running && (draft.trim() || ready.length) ? (steer ? "Wird an die laufende Antwort angehängt" : "Wird gesendet, sobald die laufende Antwort fertig ist") : null;
-
   const send = () => {
     if (uploading) {
       toast("Anhänge werden noch hochgeladen …");
@@ -152,17 +125,6 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
     setReplyTo(convId, null);
     attachments.clear();
     setMention(null);
-  };
-
-  const stop = async () => {
-    setStopping(true);
-    try {
-      await api.call("POST /api/conversations/:id/stop", { params: { id: convId } });
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setStopping(false);
-    }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -199,11 +161,9 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
     }
   };
 
-  const placeholder = running
-    ? steer
-      ? "Nachricht ergänzen …"
-      : "Nächste Nachricht …"
-    : `Nachricht an ${conversation.kind === "direct" ? (bot?.name ?? conversation.title) : conversation.title} …`;
+  // No stop button: like writing to a colleague, a message during a running turn simply joins it
+  // (steer harnesses) or is picked up right after.
+  const placeholder = `Nachricht an ${conversation.kind === "direct" ? (bot?.name ?? conversation.title) : conversation.title} …`;
 
   return (
     <div className="shrink-0 px-3 pt-1 pb-3 md:px-6 md:pb-5">
@@ -310,24 +270,7 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
             />
             {bot ? <HarnessChip bot={bot} /> : null}
             <div className="flex-1" />
-            <AnimatePresence initial={false}>
-              {runningHint ? (
-                <motion.span
-                  key="hint"
-                  initial={{ opacity: 0, x: 4 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 4 }}
-                  transition={{ duration: 0.14 }}
-                  className="mr-1 hidden truncate text-[11.5px] text-muted sm:block"
-                >
-                  {runningHint}
-                </motion.span>
-              ) : null}
-            </AnimatePresence>
-            {showSendBesideStop ? (
-              <SendButton mode="send" disabled={!canSend} onSend={send} onStop={stop} tooltip="Anhängen (Enter)" />
-            ) : null}
-            <SendButton mode={showStop ? "stop" : "send"} disabled={showStop ? stopping : !canSend} onSend={send} onStop={stop} />
+            <SendButton disabled={!canSend} onSend={send} />
           </div>
         </div>
       </div>
@@ -335,57 +278,20 @@ export function Composer({ conversation, attachments }: { conversation: Conversa
   );
 }
 
-function SendButton({
-  mode,
-  disabled,
-  onSend,
-  onStop,
-  tooltip,
-}: {
-  mode: "send" | "stop";
-  disabled: boolean;
-  onSend: () => void;
-  onStop: () => void;
-  tooltip?: string;
-}) {
-  const label = mode === "stop" ? "Stoppen" : "Senden";
+function SendButton({ disabled, onSend }: { disabled: boolean; onSend: () => void }) {
   return (
-    <Tooltip content={tooltip ?? (mode === "stop" ? "Stoppen" : "Senden (Enter)")}>
+    <Tooltip content="Senden (Enter)">
       <motion.button
-        aria-label={label}
+        aria-label="Senden"
         disabled={disabled}
-        onClick={mode === "stop" ? onStop : onSend}
-        animate={{ borderRadius: mode === "stop" ? 12 : 999 }}
-        transition={{ type: "spring", stiffness: 600, damping: 45 }}
+        onClick={onSend}
         whileTap={disabled ? undefined : { scale: 0.94 }}
         className={cn(
-          "relative inline-flex size-9 items-center justify-center overflow-hidden transition-colors duration-[120ms]",
-          disabled && mode === "send" ? "bg-surface-2 text-muted" : "bg-accent text-accent-fg",
+          "inline-flex size-9 items-center justify-center rounded-full transition-colors duration-[120ms]",
+          disabled ? "bg-surface-2 text-muted" : "bg-accent text-accent-fg",
         )}
       >
-        <AnimatePresence initial={false} mode="popLayout">
-          {mode === "stop" ? (
-            <motion.span
-              key="stop"
-              initial={{ scale: 0.6, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.6, opacity: 0 }}
-              transition={{ duration: 0.14 }}
-              className="block size-3 rounded-[3px] bg-current"
-            />
-          ) : (
-            <motion.span
-              key="send"
-              initial={{ scale: 0.6, opacity: 0, y: 4 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.6, opacity: 0 }}
-              transition={{ duration: 0.14 }}
-              className="inline-flex"
-            >
-              <ArrowUp className="size-[18px]" strokeWidth={2.25} />
-            </motion.span>
-          )}
-        </AnimatePresence>
+        <ArrowUp className="size-[18px]" strokeWidth={2.25} />
       </motion.button>
     </Tooltip>
   );

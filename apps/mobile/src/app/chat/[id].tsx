@@ -206,16 +206,12 @@ export default function ChatScreen() {
       return b ? [{ bot: b, activity: activity[botId], message: runningMsg.get(botId) }] : [];
     });
   }, [messages, activity, bots]);
-  const runningBotIds = new Set(working.map((w) => w.bot.id));
-  const running = runningBotIds.size > 0;
   // Without a running message the status line opens the worklog of the bot's latest message.
   const fallback = useMemo(() => {
     const first = working[0];
     const last = first ? [...(messages ?? [])].reverse().find((m) => m.author.kind === 'bot' && m.author.id === first.bot.id) : undefined;
     return last ? [last] : undefined;
   }, [working, messages]);
-  // Steering works when every running bot's harness supports it (spec 2: Codex/Claude steering).
-  const steer = running && [...runningBotIds].every((botId) => !!instance?.harnesses.find((h) => h.id === bots[botId]?.harness)?.supportsSteer);
 
   async function onSend(p: SendPayload): Promise<boolean> {
     try {
@@ -226,15 +222,6 @@ export default function ChatScreen() {
     } catch (e) {
       showToast('error', `Nicht gesendet: ${errorText(e)}`);
       return false;
-    }
-  }
-
-  async function onStop() {
-    haptic.warn();
-    try {
-      await api().call('POST /api/conversations/:id/stop', { params: { id } });
-    } catch (e) {
-      showToast('error', errorText(e));
     }
   }
 
@@ -324,13 +311,10 @@ export default function ChatScreen() {
           conversationId={id}
           bots={members}
           isGroup={isGroup}
-          running={running}
-          steer={steer}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           onSend={onSend}
-          onStop={() => void onStop()}
-          placeholder={running ? 'Nachricht ergänzen …' : isGroup ? 'Nachricht an die Gruppe …' : `Nachricht an ${bot?.name ?? 'Bot'} …`}
+          placeholder={isGroup ? 'Nachricht an die Gruppe …' : `Nachricht an ${bot?.name ?? 'Bot'} …`}
           modelLabel={bot ? `${harnessLabel(instance, bot.harness)} · ${bot.model}` : undefined}
           modelHarness={bot?.harness}
           onModelPress={bot ? () => openModelSheet(bot.id) : undefined}

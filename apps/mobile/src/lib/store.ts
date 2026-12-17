@@ -184,9 +184,10 @@ export function applyEvent(ev: ServerEvent) {
     case 'message.created':
     case 'message.updated':
       upsertMessage(ev.message);
-      if (ev.message.author.kind === 'bot' && ev.message.author.id && ev.message.status !== 'streaming') {
-        // A finished bot message ends the "typing" state for that bot.
-        clearActivity(ev.message.conversationId, ev.message.author.id);
+      // A finished bubble does not end the turn (the bot may send more): only "bot.activity" idle,
+      // always sent when a run ends, or the stale timeout clears it, so the status doesn't blink.
+      if (ev.message.author.kind === 'bot' && ev.message.author.id && get().activity[ev.message.conversationId]?.[ev.message.author.id]) {
+        touchActivity(ev.message.conversationId, ev.message.author.id);
       }
       return;
     case 'message.delta':

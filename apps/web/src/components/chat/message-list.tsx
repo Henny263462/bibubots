@@ -13,7 +13,7 @@ import { cn, errorMessage, formatDayLabel, startOfDay } from "@/lib/utils";
 import { useApp } from "@/store/app";
 import { getSocket, loadLatestMessages } from "@/store/realtime";
 import { botLayout, MessageBody, MessageRow, StackFooter } from "./message-item";
-import { useWorkingBots, WorkStatus } from "./work-status";
+import { useLinger, useWorkingBots, WorkStatus } from "./work-status";
 import { stepParts } from "./worklog";
 
 type Item =
@@ -76,6 +76,7 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
   const ids = cm?.ids;
   const messages = useApp(useShallow((s) => (ids ?? []).map((id) => s.messages[id]).filter((m): m is Message => !!m)));
   const showSteps = useApp((s) => s.settings?.showToolSteps ?? false);
+  const renderKeys = useApp((s) => s.renderKeys);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -248,12 +249,13 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
     [convId, fetchOlder],
   );
 
-  const working = useWorkingBots(convId).botIds.length > 0;
+  // Short gaps between two bubbles of one turn must not blink the status line.
+  const working = useLinger(useWorkingBots(convId).botIds.length > 0, 1200);
 
   return (
     <div className="relative min-h-0 flex-1">
       <div ref={scrollRef} onScroll={onScroll} className="scroll-area h-full">
-        <div ref={contentRef} className="mx-auto flex min-h-full max-w-[780px] flex-col justify-end px-4 pt-6 pb-4 md:px-6">
+        <div ref={contentRef} className="relative mx-auto flex min-h-full max-w-[780px] flex-col justify-end px-4 pt-6 pb-12 md:px-6">
           <div ref={topRef} />
           {cm?.hasMore || loadingOlder ? (
             <div className="flex justify-center py-3 text-muted">
@@ -286,9 +288,9 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
             const n = item.messages.length;
             if (item.authorKind === "user") {
               return (
-                <div key={item.key} className="mt-3.5 flex flex-col gap-0.5">
+                <div key={renderKeys[item.key] ?? item.key} className="mt-3.5 flex flex-col gap-0.5">
                   {item.messages.map((m, i) => (
-                    <MessageRow key={m.id} message={m} mine pos={stackPos(i, n)} onJump={jumpTo} animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500} />
+                    <MessageRow key={renderKeys[m.id] ?? m.id} message={m} mine pos={stackPos(i, n)} onJump={jumpTo} animateIn={Date.parse(m.createdAt) > mountedAt.current - 1500} />
                   ))}
                   <StackFooter side="right" last={item.messages[n - 1]!} />
                 </div>
@@ -337,9 +339,10 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
             );
           })}
 
-          <AnimatePresence initial={false}>
-            {working ? <WorkStatus key="work" conversationId={convId} /> : null}
-          </AnimatePresence>
+          {/* Fixed slot in the bottom padding: the status line never moves the chat. */}
+          <div className="pointer-events-none absolute inset-x-4 bottom-2.5 md:inset-x-6">
+            <AnimatePresence initial={false}>{working ? <WorkStatus key="work" conversationId={convId} /> : null}</AnimatePresence>
+          </div>
         </div>
       </div>
 

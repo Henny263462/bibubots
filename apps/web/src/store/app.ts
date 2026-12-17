@@ -60,6 +60,31 @@ function insertSorted(ids: string[], id: string, messages: Record<string, Messag
   return next;
 }
 
+/** The optimistic message (still sending) that `m` — a user message new to the client — confirms. */
+function pendingCopyOf(s: AppState, m: Message): string | null {
+  if (m.author.kind !== "user" || m.taskId) return null;
+  const ids = s.convMessages[m.conversationId]?.ids ?? [];
+  const sig = signature(m);
+  return ids.find((id) => s.outbox[id] === "sending" && s.messages[id] && signature(s.messages[id]!) === sig) ?? null;
+}
+
+function signature(m: Message) {
+  return JSON.stringify(m.parts.map((p) => (p.type === "text" ? p.text.trim() : p.type === "attachment" ? p.attachmentId : p.type)).sort());
+}
+
+/** Replace an optimistic message by the server's copy: same list slot, same render key. */
+function swapOptimistic(s: AppState, localId: string, real: Message): Partial<AppState> {
+  const messages = { ...s.messages, [real.id]: real };
+  delete messages[localId];
+  const outbox = { ...s.outbox };
+  delete outbox[localId];
+  const cur = s.convMessages[real.conversationId];
+  const convMessages = cur
+    ? { ...s.convMessages, [real.conversationId]: { ...cur, ids: sortIds(cur.ids.map((id) => (id === localId ? real.id : id)), messages) } }
+    : s.convMessages;
+  return { messages, outbox, convMessages, renderKeys: { ...s.renderKeys, [real.id]: s.renderKeys[localId] ?? localId } };
+}
+
 const initial = () => ({
   status: "loading" as const,
   user: null,
@@ -75,6 +100,7 @@ const initial = () => ({
   convMessages: {},
   taskMessages: {},
   outbox: {},
+  renderKeys: {},
   activity: {},
   logins: {},
   socket: "connecting" as SocketStatus,
@@ -201,6 +227,10 @@ export const useApp = create<AppState>()((set, get) => {
 
     upsertMessage(m) {
       set((s) => {
+        // My own message echoed by the server (often before the POST returns): take the place of
+        // its optimistic copy instead of showing it twice.
+        const local = !s.messages[m.id] ? pendingCopyOf(s, m) : null;
+        if (local) return swapOptimistic(s, local, m);
         const messages = { ...s.messages, [m.id]: m };
         return { messages, ...placeMessage(s, m, messages) };
       });
@@ -250,7 +280,8 @@ export const useApp = create<AppState>()((set, get) => {
         set((s) => ({ outbox: { ...s.outbox, [localId]: "failed" } }));
         return;
       }
-      get().removeMessage(localId);
+      set((s) => (s.messages[localId] && !s.messages[real.id] ? swapOptimistic(s, localId, real) : {}));
+      if (get().messages[localId]) get().removeMessage(localId);
       get().upsertMessage(real);
     },
 

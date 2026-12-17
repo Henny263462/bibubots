@@ -1,5 +1,5 @@
 import type { Bot, Message } from '@bibubots/shared';
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 
@@ -80,9 +80,25 @@ export const Shimmer = memo(function Shimmer({ text }: { text: string }) {
 });
 
 /** One line right above the composer while any bot works: mini avatars + shimmering status. Tap → worklog. */
-export function WorkStatus({ working, fallback }: { working: WorkingBot[]; fallback?: Message[] }) {
+/** `list`, but going empty only lands after `ms` without new entries (no blinking between bubbles). */
+function useLingering<T>(list: T[], ms: number): T[] {
+  const [last, setLast] = useState(list);
+  const [keep, setKeep] = useState(false);
+  const active = list.length > 0;
+  if (active && last !== list) setLast(list);
+  if (active && !keep) setKeep(true);
+  useEffect(() => {
+    if (active) return;
+    const t = setTimeout(() => setKeep(false), ms);
+    return () => clearTimeout(t);
+  }, [active, ms]);
+  return active ? list : keep ? last : [];
+}
+
+export function WorkStatus({ working: live, fallback }: { working: WorkingBot[]; fallback?: Message[] }) {
   const c = useColors();
   const reduced = useReducedMotion();
+  const working = useLingering(live, 1200);
   if (!working.length) return null;
   const label = workLabel(working);
   const running = working.map((w) => w.message).filter((m): m is Message => !!m);

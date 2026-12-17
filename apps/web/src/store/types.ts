@@ -52,6 +52,8 @@ export interface AppState {
   taskMessages: Record<string, string[]>;
   /** Optimistic message ids → state. */
   outbox: Record<string, "sending" | "failed">;
+  /** Server id → id of the optimistic message it replaced; keeps React keys stable (no remount). */
+  renderKeys: Record<string, string>;
   activity: Record<string, Record<string, Activity>>;
   logins: Record<string, LoginState>;
   socket: SocketStatus;

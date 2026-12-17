@@ -2,6 +2,7 @@
 
 import type { Message } from "@bibubots/shared";
 import { motion } from "motion/react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { BotAvatar } from "@/components/bots/bot-avatar";
 import { cn } from "@/lib/utils";
@@ -47,26 +48,36 @@ export function useWorkingBots(conversationId: string) {
  * Tap opens the worklog of the running turn.
  */
 export function WorkStatus({ conversationId }: { conversationId: string }) {
-  const { botIds, activity, running } = useWorkingBots(conversationId);
+  const live = useWorkingBots(conversationId);
   const openWorklog = useApp((s) => s.openWorklog);
-  const names = useApp(useShallow((s) => botIds.map((id) => s.bots[id]?.name ?? "Bot")));
-  if (!botIds.length) return null;
-  const first = botIds[0]!;
-  const msg = running.find((m) => m.author.id === first);
-  const text = statusText(names, activity?.[first], msg);
-  const clickable = running.length > 0;
+  const liveNames = useApp(useShallow((s) => live.botIds.map((id) => s.bots[id]?.name ?? "Bot")));
+  // While the line fades out (see useLinger) it keeps showing the last state instead of blanking.
+  const first = live.botIds[0];
+  const liveKey = first
+    ? JSON.stringify({
+        botIds: live.botIds,
+        text: statusText(liveNames, live.activity?.[first], live.running.find((m) => m.author.id === first)),
+        runningIds: live.running.map((m) => m.id),
+      })
+    : null;
+  const [lastKey, setLastKey] = useState(liveKey);
+  if (liveKey !== null && liveKey !== lastKey) setLastKey(liveKey);
+  const key = liveKey ?? lastKey;
+  if (!key) return null;
+  const { botIds, text, runningIds } = JSON.parse(key) as { botIds: string[]; text: string; runningIds: string[] };
+  const clickable = runningIds.length > 0;
   const Tag = clickable ? motion.button : motion.div;
 
   return (
     <Tag
       type={clickable ? "button" : undefined}
-      onClick={clickable ? () => openWorklog(running.map((m) => m.id)) : undefined}
+      onClick={clickable ? () => openWorklog(runningIds) : undefined}
       initial={{ opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 2, transition: { duration: 0.12 } }}
       transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
       className={cn(
-        "mt-3.5 flex h-7 max-w-full min-w-0 items-center gap-2 self-start rounded-full pr-2.5 text-left",
+        "pointer-events-auto flex h-7 w-fit max-w-full min-w-0 items-center gap-2 rounded-full pr-2.5 text-left",
         clickable && "transition-colors duration-[120ms] hover:bg-hover",
       )}
       aria-live="polite"
@@ -90,4 +101,16 @@ export function WorkStatus({ conversationId }: { conversationId: string }) {
       </motion.span>
     </Tag>
   );
+}
+
+/** `value`, but a switch to false only lands after `ms` without it turning true again (no flicker). */
+export function useLinger(value: boolean, ms: number) {
+  const [shown, setShown] = useState(value);
+  if (value && !shown) setShown(true);
+  useEffect(() => {
+    if (value) return;
+    const t = setTimeout(() => setShown(false), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return value || shown;
 }
