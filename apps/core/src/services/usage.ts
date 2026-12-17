@@ -36,14 +36,16 @@ export class UsageService {
     const days = range === "30d" ? 30 : 7;
     const dates = dayRange(days, tz);
     // Start of the first local day (generous: one extra day, filtered by local date below).
-    const from = new Date(Date.now() - (days + 1) * 86_400_000);
+    // Raw SQL params must be strings: a Date would reach Postgres as Date#toString() (unparseable).
+    const from = new Date(Date.now() - (days + 1) * 86_400_000).toISOString();
+    const limitsFrom = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const rows = this.core.database.rows.bind(this.core.database);
 
     const daily = await rows<{ day: string; i: Num; o: Num; c: Num; n: Num }>(sql`
       select to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') as day,
         sum(coalesce(input_tokens, 0)) as i, sum(coalesce(output_tokens, 0)) as o, sum(coalesce(cost_usd, 0)) as c,
         count(*) filter (where input_tokens is not null or output_tokens is not null) as n
-      from usage where user_id = ${userId} and created_at >= ${from}
+      from usage where user_id = ${userId} and created_at >= ${from}::timestamptz
       group by 1`);
     const inRange = new Set(dates);
     const byDay = new Map(daily.filter((d) => inRange.has(d.day)).map((d) => [d.day, d]));
@@ -51,12 +53,12 @@ export class UsageService {
 
     const perBot = await rows<{ bot_id: string | null; i: Num; o: Num; c: Num }>(sql`
       select bot_id, sum(coalesce(input_tokens, 0)) as i, sum(coalesce(output_tokens, 0)) as o, sum(coalesce(cost_usd, 0)) as c
-      from usage where user_id = ${userId} and created_at >= ${from}
+      from usage where user_id = ${userId} and created_at >= ${from}::timestamptz
         and to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') >= ${firstDay}
       group by bot_id`);
     const perModel = await rows<{ harness: string | null; model: string | null; i: Num; o: Num; c: Num }>(sql`
       select harness, model, sum(coalesce(input_tokens, 0)) as i, sum(coalesce(output_tokens, 0)) as o, sum(coalesce(cost_usd, 0)) as c
-      from usage where user_id = ${userId} and created_at >= ${from}
+      from usage where user_id = ${userId} and created_at >= ${from}::timestamptz
         and to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') >= ${firstDay}
       group by harness, model`);
     // Newest value per harness + limit label (limits rows have no tokens; look back 30 days).
@@ -64,7 +66,7 @@ export class UsageService {
       select distinct on (u.harness, l->>'label') u.harness, l->>'label' as label, (l->>'usedPercent')::float8 as used,
         l->>'resetsAt' as resets_at, u.created_at as at
       from usage u cross join lateral jsonb_array_elements(case when jsonb_typeof(u.limits) = 'array' then u.limits else '[]'::jsonb end) l
-      where u.user_id = ${userId} and u.harness is not null and u.created_at >= ${new Date(Date.now() - 30 * 86_400_000)}
+      where u.user_id = ${userId} and u.harness is not null and u.created_at >= ${limitsFrom}::timestamptz
       order by u.harness, l->>'label', u.created_at desc`);
 
     const names = new Map(

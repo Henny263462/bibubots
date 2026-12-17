@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/store/app";
 import { AccountMenu } from "./account-menu";
 import { ConversationItem } from "./conversation-item";
+import { UsageRing } from "./usage-ring";
 
 export { signOut } from "./account-menu";
 
@@ -66,6 +67,7 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
             <CountBadge count={pendingCount} className="pointer-events-none absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 text-[10px]" />
           </div>
         ) : null}
+        <UsageRing />
         <Dropdown>
           <DropdownTrigger asChild>
             <IconButton label="Neu" tooltipSide="bottom">

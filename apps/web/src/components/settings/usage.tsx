@@ -22,7 +22,7 @@ export function limitLabel(label: string): string {
   return `${m[1]}${core}${m[3]}`.trim();
 }
 
-function resetText(l: Limit, now: number): { text: string; expired: boolean } {
+export function resetText(l: Limit, now: number): { text: string; expired: boolean } {
   if (!l.resetsAt) return { text: "", expired: false };
   const t = Date.parse(l.resetsAt);
   if (Number.isNaN(t)) return { text: "", expired: false };
@@ -33,7 +33,7 @@ function resetText(l: Limit, now: number): { text: string; expired: boolean } {
   return { text: sameDay ? `zurückgesetzt um ${time}` : `zurückgesetzt ${d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} um ${time}`, expired: false };
 }
 
-function LimitBar({ limit, now }: { limit: Limit; now: number }) {
+export function LimitBar({ limit, now }: { limit: Limit; now: number }) {
   const reset = resetText(limit, now);
   const pct = reset.expired ? 0 : Math.min(100, Math.max(0, Math.round(limit.usedPercent)));
   return (
@@ -85,15 +85,20 @@ function Table({ rows }: { rows: Array<{ key: string; label: string; sub?: strin
   );
 }
 
+/** Shared by the settings section and the usage ring in the sidebar. */
+export function usageQuery(range: "7d" | "30d") {
+  return {
+    queryKey: ["usage", range],
+    queryFn: () => api.call("GET /api/usage", { query: { range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Berlin" } }),
+    staleTime: 60_000,
+  };
+}
+
 /** Settings section "Nutzung": subscription limits per harness, tokens per day, per bot and model. */
 export function UsageSettings() {
   const [range, setRange] = useState<"7d" | "30d">("7d");
   const harnesses = useApp((s) => s.instance?.harnesses);
-  const q = useQuery({
-    queryKey: ["usage", range],
-    queryFn: () => api.call("GET /api/usage", { query: { range, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Berlin" } }),
-    staleTime: 60_000,
-  });
+  const q = useQuery(usageQuery(range));
   const labelOf = (id: string) => harnesses?.find((h) => h.id === id)?.label ?? id;
 
   if (q.isLoading) {
