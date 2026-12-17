@@ -35,7 +35,7 @@ describe("orchestrator", () => {
     expect(turn.sessionKey).toBe(conversation.id);
     expect(turn.cwd).toBe(botDir(bot.id));
     expect(turn.prompt.text).toContain("Was gibt es Neues?");
-    expect(turn.systemPrompt).toContain("Antworte immer auf Deutsch");
+    expect(turn.systemPrompt).toContain("Schreib wie ein Kollege im Messenger");
     expect(turn.systemPrompt).toContain("task_start");
     expect(turn.systemPrompt).toContain(SILENT);
     expect(turn.systemPrompt).toContain("Europe/Berlin");
