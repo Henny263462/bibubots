@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AvatarSvg } from "@/components/bots/bot-avatar";
 import { CreateBotDialog, CreateGroupDialog } from "@/components/bots/create-dialogs";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { TaskDrawer } from "@/components/chat/task-drawer";
 import { WorklogDrawer } from "@/components/chat/worklog";
 import { RightPanel } from "@/components/panels/right-panel";
@@ -93,6 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {convId ? <RightPanel conversationId={convId} /> : null}
       <CreateBotDialog />
       <CreateGroupDialog />
+      <SettingsDialog />
       <TaskDrawer />
       <WorklogDrawer />
       <ConnectionPill />

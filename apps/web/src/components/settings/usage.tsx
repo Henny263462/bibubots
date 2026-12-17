@@ -1,8 +1,6 @@
 "use client";
 
-import type { UsageReport } from "@bibubots/shared";
 import { useQuery } from "@tanstack/react-query";
-import { HarnessLogo } from "@/components/bots/harness-logo";
 import { Segmented } from "@/components/ui/segmented";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
@@ -10,49 +8,8 @@ import { errorMessage } from "@/lib/utils";
 import { useApp } from "@/store/app";
 import { useState } from "react";
 import { formatTokens, formatUsd } from "./format";
+import { LimitCard } from "./limit-views";
 import { UsageChart } from "./usage-chart";
-
-type Limit = UsageReport["limits"][number];
-
-/** "5h" → "5-Stunden-Limit", "Woche (Opus)" → "Wochenlimit (Opus)", "Pro 7 Tage" → "Pro Wochenlimit". */
-export function limitLabel(label: string): string {
-  const m = /^(.*?)\b(\d+h|Woche|7 Tage)(.*)$/.exec(label);
-  if (!m) return `Limit ${label}`;
-  const core = m[2] === "Woche" || m[2] === "7 Tage" ? "Wochenlimit" : `${m[2]!.slice(0, -1)}-Stunden-Limit`;
-  return `${m[1]}${core}${m[3]}`.trim();
-}
-
-export function resetText(l: Limit, now: number): { text: string; expired: boolean } {
-  if (!l.resetsAt) return { text: "", expired: false };
-  const t = Date.parse(l.resetsAt);
-  if (Number.isNaN(t)) return { text: "", expired: false };
-  const d = new Date(t);
-  const time = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  if (t <= now) return { text: "inzwischen zurückgesetzt", expired: true };
-  const sameDay = new Date(now).toDateString() === d.toDateString();
-  return { text: sameDay ? `zurückgesetzt um ${time}` : `zurückgesetzt ${d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} um ${time}`, expired: false };
-}
-
-export function LimitBar({ limit, now }: { limit: Limit; now: number }) {
-  const reset = resetText(limit, now);
-  const pct = reset.expired ? 0 : Math.min(100, Math.max(0, Math.round(limit.usedPercent)));
-  return (
-    <div>
-      <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
-        <span>
-          {limitLabel(limit.label)} <span className="font-medium tabular-nums">{pct} %</span>
-        </span>
-        <span className="text-muted">{reset.text}</span>
-      </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
-        <div
-          className={`h-full rounded-full transition-[width] duration-200 ease-out ${pct >= 90 ? "bg-danger" : "bg-fg"}`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-    </div>
-  );
-}
 
 function Table({ rows }: { rows: Array<{ key: string; label: string; sub?: string; inputTokens: number; outputTokens: number; costUsd: number }> }) {
   if (!rows.length) return null;
@@ -110,25 +67,15 @@ export function UsageSettings() {
   }
   if (!q.data) return <p className="text-[13px] text-muted">{q.error ? errorMessage(q.error) : "Nutzung nicht verfügbar."}</p>;
   const data = q.data;
-  const now = Date.now();
-  const byHarness = new Map<string, Limit[]>();
-  for (const l of data.limits) byHarness.set(l.harness, [...(byHarness.get(l.harness) ?? []), l]);
+  // "Now" = when the data arrived (refetched with the query); keeps render pure.
+  const now = q.dataUpdatedAt;
 
   return (
     <>
-      {byHarness.size ? (
-        <div className="space-y-4 rounded-2xl border border-border px-4 py-3.5">
-          {[...byHarness.entries()].map(([harness, limits]) => (
-            <div key={harness}>
-              <div className="mb-2 flex items-center gap-2 text-[13.5px] font-medium">
-                <HarnessLogo harnessId={harness} size={16} /> {labelOf(harness)}
-              </div>
-              <div className="space-y-2.5">
-                {limits.map((l) => (
-                  <LimitBar key={l.label} limit={l} now={now} />
-                ))}
-              </div>
-            </div>
+      {data.limits.length ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {data.limits.map((l) => (
+            <LimitCard key={`${l.harness}:${l.label}`} limit={l} harnessLabel={labelOf(l.harness)} now={now} />
           ))}
         </div>
       ) : (

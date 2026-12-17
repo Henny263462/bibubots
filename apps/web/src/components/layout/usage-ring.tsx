@@ -1,73 +1,40 @@
 "use client";
 
 import * as P from "@radix-ui/react-popover";
-import type { UsageReport } from "@bibubots/shared";
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { HarnessLogo } from "@/components/bots/harness-logo";
 import { Tooltip } from "@/components/ui/tooltip";
-import { LimitBar, limitLabel, resetText, usageQuery } from "@/components/settings/usage";
-import { cn } from "@/lib/utils";
+import { Ring } from "@/components/settings/ring";
+import { LimitBar } from "@/components/settings/limit-views";
+import { isLow, limitLabel, remainingPercent, tightest, type Limit } from "@/components/settings/limits";
+import { usageQuery } from "@/components/settings/usage";
 import { useApp } from "@/store/app";
 
-type Limit = UsageReport["limits"][number];
-
-const SIZE = 26;
-const STROKE = 2.5;
-const R = (SIZE - STROKE) / 2;
-const CIRC = 2 * Math.PI * R;
-
-/** The fullest subscription limit that has not been reset yet. */
-function fullest(limits: Limit[], now: number): Limit | null {
-  let best: Limit | null = null;
-  for (const l of limits) {
-    if (resetText(l, now).expired) continue;
-    if (!best || l.usedPercent > best.usedPercent) best = l;
-  }
-  return best;
-}
-
-/** Small ring in the sidebar header: the fullest subscription limit; click shows all limits. */
+/** Small ring in the sidebar header: what is left of the tightest subscription limit; click shows all limits. */
 export function UsageRing() {
   const q = useQuery({ ...usageQuery("7d"), refetchInterval: 120_000 });
   const harnesses = useApp((s) => s.instance?.harnesses);
+  const openSettings = useApp((s) => s.openSettings);
   // "Now" = when the data arrived (refetched every 2 minutes); keeps render pure.
   const now = q.dataUpdatedAt;
   const limits = q.data?.limits ?? [];
-  const top = fullest(limits, now);
-  const pct = top ? Math.min(100, Math.max(0, Math.round(top.usedPercent))) : 0;
-  const hot = pct >= 90;
+  const top = tightest(limits, now);
+  const left = top ? remainingPercent(top, now) : 0;
   const labelOf = (id: string) => harnesses?.find((h) => h.id === id)?.label ?? id;
   const byHarness = new Map<string, Limit[]>();
   for (const l of limits) byHarness.set(l.harness, [...(byHarness.get(l.harness) ?? []), l]);
-  const tip = top ? `${labelOf(top.harness)}: ${limitLabel(top.label)} ${pct} %` : "Nutzung";
+  const tip = top ? `${labelOf(top.harness)} · ${limitLabel(top.label)}: ${left} % übrig` : "Nutzung";
 
   return (
     <P.Root>
       <Tooltip content={tip} side="bottom">
         <P.Trigger
-          aria-label={`Nutzung${top ? `, ${pct} Prozent` : ""}`}
+          aria-label={`Nutzung${top ? `, ${left} Prozent übrig` : ""}`}
           className="inline-flex size-9 items-center justify-center rounded-full transition-colors duration-[120ms] hover:bg-hover data-[state=open]:bg-hover"
         >
-          <span className="relative inline-flex" style={{ width: SIZE, height: SIZE }}>
-            <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="-rotate-90">
-              <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" strokeWidth={STROKE} className="stroke-surface-2" />
-              <circle
-                cx={SIZE / 2}
-                cy={SIZE / 2}
-                r={R}
-                fill="none"
-                strokeWidth={STROKE}
-                strokeLinecap="round"
-                strokeDasharray={CIRC}
-                strokeDashoffset={CIRC * (1 - pct / 100)}
-                className={cn("transition-[stroke-dashoffset] duration-200 ease-out", hot ? "stroke-danger" : "stroke-fg", !top && "opacity-0")}
-              />
-            </svg>
-            <span className={cn("absolute inset-0 flex items-center justify-center text-[9px] font-semibold tabular-nums", hot ? "text-danger" : "text-fg", !top && "text-muted")}>
-              {top ? pct : "–"}
-            </span>
-          </span>
+          <Ring pct={left} size={26} stroke={2.5} empty={!top} low={isLow(left)}>
+            <span className="text-[9px]">{top ? left : "–"}</span>
+          </Ring>
         </P.Trigger>
       </Tooltip>
       <P.Portal>
@@ -101,9 +68,12 @@ export function UsageRing() {
             </p>
           )}
           <P.Close asChild>
-            <Link href="/settings#nutzung" className="mt-4 block text-[12.5px] font-medium text-muted transition-colors duration-[120ms] hover:text-fg">
+            <button
+              onClick={() => openSettings("usage")}
+              className="mt-4 block text-[12.5px] font-medium text-muted transition-colors duration-[120ms] hover:text-fg"
+            >
               Alle Details →
-            </Link>
+            </button>
           </P.Close>
         </P.Content>
       </P.Portal>

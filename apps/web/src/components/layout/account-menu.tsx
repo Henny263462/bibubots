@@ -48,6 +48,7 @@ const THEMES: { value: ThemePref; label: string; icon: ReactNode }[] = [
 /** Account row at the bottom of the sidebar; opens settings, box, admin, theme and sign-out. */
 export function AccountMenu() {
   const router = useRouter();
+  const openSettings = useApp((s) => s.openSettings);
   const user = useApp((s) => s.user);
   const theme = useApp((s) => s.settings?.theme ?? "system");
   const pendingCount = useApp((s) => Object.values(s.approvals).filter((a) => a.status === "pending").length);
@@ -69,7 +70,7 @@ export function AccountMenu() {
         </button>
       </DropdownTrigger>
       <DropdownContent side="top" align="start" sideOffset={8} className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[240px]">
-        <DropdownItem onSelect={() => router.push("/settings")}>
+        <DropdownItem onSelect={() => openSettings("general")}>
           <Settings /> Einstellungen
         </DropdownItem>
         <DropdownItem onSelect={() => router.push("/box")}>

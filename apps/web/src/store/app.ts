@@ -5,7 +5,7 @@ import type { Approval, Message, MessagePart } from "@bibubots/shared";
 import { create } from "zustand";
 import { clearActivitySeen, createApplyEvent } from "./events";
 
-export type { Activity, AppState, ConvMessages, LoginState, PanelTab, SocketStatus } from "./types";
+export type { Activity, AppState, ConvMessages, LoginState, PanelTab, SettingsTab, SocketStatus } from "./types";
 export { previewOf } from "./events";
 
 const DRAFTS_KEY = "bibu-drafts";
@@ -114,6 +114,7 @@ const initial = () => ({
   taskDrawerId: null,
   worklogMessageIds: null,
   createBotOpen: false,
+  settingsTab: null,
   createGroupOpen: false,
 });
 
@@ -313,6 +314,9 @@ export const useApp = create<AppState>()((set, get) => {
     },
     openWorklog(ids) {
       set({ worklogMessageIds: ids === null ? null : Array.isArray(ids) ? ids : [ids] });
+    },
+    openSettings(tab) {
+      set({ settingsTab: tab });
     },
     setCreateBotOpen(v) {
       set({ createBotOpen: v });

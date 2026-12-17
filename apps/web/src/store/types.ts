@@ -72,6 +72,8 @@ export interface AppState {
   /** Messages whose worklog (tool, thinking and notice steps) is open in the drawer, in order. */
   worklogMessageIds: string[] | null;
   createBotOpen: boolean;
+  /** Open settings dialog tab; null = closed. */
+  settingsTab: SettingsTab | null;
   createGroupOpen: boolean;
 
   // actions
@@ -99,9 +101,12 @@ export interface AppState {
   openTask(id: string | null): void;
   openWorklog(messageIds: string | string[] | null): void;
   setCreateBotOpen(v: boolean): void;
+  openSettings(tab: SettingsTab | null): void;
   setCreateGroupOpen(v: boolean): void;
   markRead(conversationId: string): void;
   setLogin(l: LoginState): void;
   clearLogin(loginId: string): void;
   reset(): void;
 }
+
+export type SettingsTab = "general" | "notifications" | "passkeys" | "harnesses" | "usage" | "storage" | "rules" | "kill";
