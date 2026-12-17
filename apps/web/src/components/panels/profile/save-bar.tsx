@@ -13,7 +13,7 @@ export function SaveBar({ show, saving, onDiscard, onSave }: { show: boolean; sa
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 16, opacity: 0 }}
           transition={{ type: "spring", stiffness: 640, damping: 42, opacity: { duration: 0.12 } }}
-          className="absolute inset-x-3 bottom-3 z-10 flex items-center gap-2 rounded-2xl border border-border bg-bg py-2 pr-2 pl-4 shadow-pop"
+          className="absolute inset-x-3 bottom-3 z-10 mx-auto flex max-w-[728px] items-center gap-2 rounded-2xl border border-border bg-bg py-2 pr-2 pl-4 shadow-pop"
           role="region"
           aria-label="Ungespeicherte Änderungen"
         >

@@ -106,6 +106,7 @@ export const ToolGroup = z.enum([
   "screen",
   "web",
   "notify",
+  "extensions",
 ]);
 export type ToolGroup = z.infer<typeof ToolGroup>;
 
@@ -196,6 +197,8 @@ export const MessagePart = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("task"), taskId: z.string() }),
   z.object({ type: z.literal("approval"), approvalId: z.string() }),
+  /** A bot suggests installing a skill / MCP / plugin (card with "Ansehen" in the chat). */
+  z.object({ type: z.literal("suggestion"), suggestionId: z.string(), catalogId: z.string(), kind: z.enum(["mcp", "skill", "plugin"]), name: z.string(), reason: z.string() }),
   z.object({
     type: z.literal("notice"),
     /** e.g. "bot.created", "routine.created", "profile.updated" */
@@ -312,6 +315,13 @@ export const Skill = z.object({
   name: z.string().regex(/^[a-z0-9-]{1,64}$/),
   description: z.string().max(1024),
   body: z.string(),
+  /** Extra files next to SKILL.md (relative path → text), e.g. scripts or references of an imported skill. */
+  files: z.record(z.string(), z.string()).default({}),
+  /** Where it was imported from ("github:owner/repo/path@ref"), null for skills written here. */
+  source: z.string().nullable().default(null),
+  /** Plugin it came with (removed together). */
+  pluginId: z.string().nullable().default(null),
+  enabled: z.boolean().default(true),
   createdAt: z.string(),
 });
 export type Skill = z.infer<typeof Skill>;
@@ -383,6 +393,14 @@ export const InstanceSettings = z.object({
       apiKey: z.string().default(""),
     })
     .default({ mode: "self_hosted", url: "", apiKey: "" }),
+  /** OAuth client for the official Google Workspace MCP servers (Google Cloud → OAuth client "for an AI-powered agent"). */
+  google: z
+    .object({
+      clientId: z.string().default(""),
+      /** Write-only from clients; core returns "set" or "". */
+      clientSecret: z.string().default(""),
+    })
+    .default({ clientId: "", clientSecret: "" }),
   harnesses: z.array(HarnessDef).default([]),
   defaultHarness: z.string().default("claude"),
   killSwitch: z.boolean().default(false),

@@ -38,11 +38,15 @@ export function UsageRing() {
         </P.Trigger>
       </Tooltip>
       <P.Portal>
+        {/* Centred under the ring: fits without being pushed sideways, so it grows straight out of the ring.
+            No autofocus: the link below would otherwise show its focus ring right away. */}
         <P.Content
           side="bottom"
-          align="end"
+          align="center"
           sideOffset={6}
-          className="anim-pop z-[75] w-[300px] rounded-2xl border border-border bg-bg p-4 shadow-pop"
+          collisionPadding={8}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          className="anim-pop z-[75] w-[min(300px,calc(100vw-16px))] rounded-2xl border border-border bg-bg p-4 shadow-pop"
         >
           <div className="mb-3 text-[13.5px] font-semibold">Nutzung</div>
           {q.isError ? (

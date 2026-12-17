@@ -24,8 +24,15 @@ export const McpConfig = z.object({
 });
 export type McpConfig = z.infer<typeof McpConfig>;
 
-export const SkillFile = z.object({ name: z.string(), description: z.string(), body: z.string() });
-export type SkillFile = z.infer<typeof SkillFile>;
+export const SkillFile = z.object({
+  name: z.string(),
+  description: z.string(),
+  body: z.string(),
+  /** Extra files next to SKILL.md (relative path → text). */
+  files: z.record(z.string(), z.string()).default({}),
+});
+/** Input type: `files` may be omitted. */
+export type SkillFile = z.input<typeof SkillFile>;
 
 export const PromptInput = z.object({
   text: z.string(),

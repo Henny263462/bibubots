@@ -114,6 +114,7 @@ export function SkillsTab({ botId }: { botId: string }) {
     <div className="flex h-full flex-col">
       {list.length ? (
         <TabToolbar
+          className="mx-auto w-full max-w-[760px]"
           action={
             <Button size="sm" variant="outline" onClick={() => edit(null)}>
               <Plus className="size-3.5" /> Neuer Skill
@@ -124,42 +125,44 @@ export function SkillsTab({ botId }: { botId: string }) {
         </TabToolbar>
       ) : null}
       <div className="scroll-area min-h-0 flex-1 px-2 pb-4">
-        {q.isLoading ? (
-          <LoadingState />
-        ) : list.length === 0 ? (
-          <EmptyState
-            icon={<Sparkles />}
-            text="Skills sind wiederverwendbare Abläufe, die der Bot bei passender Gelegenheit nutzt."
-            action={
-              <Button size="sm" variant="primary" onClick={() => edit(null)}>
-                <Plus className="size-3.5" /> Skill anlegen
-              </Button>
-            }
-          />
-        ) : (
-          <div className="space-y-0.5">
-            {list.map((s) => (
-              <ListRow
-                key={s.id}
-                onClick={() => edit(s)}
-                leading={
-                  <RowIcon>
-                    <Sparkles />
-                  </RowIcon>
-                }
-                title={s.name}
-                subtitle={s.description}
-                trailing={
-                  <HoverActions>
-                    <IconButton label="Löschen" size="sm" className="hover:text-danger" onClick={() => remove(s)}>
-                      <Trash2 />
-                    </IconButton>
-                  </HoverActions>
-                }
-              />
-            ))}
-          </div>
-        )}
+        <div className="mx-auto w-full max-w-[760px]">
+          {q.isLoading ? (
+            <LoadingState />
+          ) : list.length === 0 ? (
+            <EmptyState
+              icon={<Sparkles />}
+              text="Skills sind wiederverwendbare Abläufe, die der Bot bei passender Gelegenheit nutzt."
+              action={
+                <Button size="sm" variant="primary" onClick={() => edit(null)}>
+                  <Plus className="size-3.5" /> Skill anlegen
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-0.5">
+              {list.map((s) => (
+                <ListRow
+                  key={s.id}
+                  onClick={() => edit(s)}
+                  leading={
+                    <RowIcon>
+                      <Sparkles />
+                    </RowIcon>
+                  }
+                  title={s.name}
+                  subtitle={s.description}
+                  trailing={
+                    <HoverActions>
+                      <IconButton label="Löschen" size="sm" className="hover:text-danger" onClick={() => remove(s)}>
+                        <Trash2 />
+                      </IconButton>
+                    </HoverActions>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       <SkillDialog
         open={open}

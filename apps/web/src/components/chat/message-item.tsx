@@ -21,6 +21,7 @@ import { retrySend } from "./send";
 import { TaskCard } from "./task-card";
 import { ToolStep } from "./tool-step";
 import { StepsLink } from "./worklog";
+import { SuggestionCard } from "./suggestion-card";
 
 export { botLayout, type StackPos } from "./bubbles";
 export { toggleReaction } from "./reactions";
@@ -79,6 +80,8 @@ function PlainBody({ message }: { message: Message }) {
             return <TaskCard key={b.index} taskId={p.taskId} />;
           case "approval":
             return <ApprovalCardById key={b.index} approvalId={p.approvalId} />;
+          case "suggestion":
+            return <SuggestionCard key={b.index} part={p} />;
           case "notice":
             return <NoticePart key={b.index} kind={p.kind} text={p.text} undoToken={p.undoToken} />;
           default:

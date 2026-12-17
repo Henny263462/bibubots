@@ -271,8 +271,10 @@ export function MessageList({ conversation }: { conversation: Conversation }) {
           {items.map((item) => {
             if (item.type === "day") {
               return (
-                <div key={item.key} className="sticky top-2 z-[5] my-4 flex justify-center">
-                  <span className="rounded-full border border-border bg-bg/90 px-3 py-1 text-[11.5px] font-medium text-muted backdrop-blur">{item.label}</span>
+                <div key={item.key} role="separator" aria-label={item.label} className="my-5 flex items-center gap-3">
+                  <span className="h-px flex-1 bg-border" />
+                  <span className="text-[11.5px] font-medium text-muted">{item.label}</span>
+                  <span className="h-px flex-1 bg-border" />
                 </div>
               );
             }

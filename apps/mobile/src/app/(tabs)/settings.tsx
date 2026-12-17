@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
-import { Button, Header, Row, Section, Segmented, ToggleRow, Txt } from '@/components/ui';
+import { Button, Header, NavRow, Row, Section, Segmented, ToggleRow, Txt } from '@/components/ui';
 import { HarnessLogo } from '@/components/harness-logo';
 import { Icon } from '@/components/icon';
 import { haptic } from '@/lib/haptics';
@@ -153,6 +153,10 @@ export default function SettingsScreen() {
           <ToggleRow title="Freigaben" subtitle="Bot braucht dich" value={n.approvals} onChange={(v) => void patch({ notifications: { ...n, approvals: v } })} />
           <ToggleRow title="Aufträge fertig" value={n.taskDone} onChange={(v) => void patch({ notifications: { ...n, taskDone: v } })} />
           <ToggleRow title="Neue Bot-Nachrichten" value={n.botMessages} onChange={(v) => void patch({ notifications: { ...n, botMessages: v } })} />
+        </Section>
+
+        <Section title="Bots">
+          <NavRow first icon="plug" title="Erweiterungen" detail="MCP, Skills, Plugins" onPress={() => router.push('/extensions')} />
         </Section>
 
         <Section title="Harnesses" footer="Jede Person meldet sich mit ihrem eigenen Abo an. Codes werden nur an das Programm in deiner Box weitergereicht.">

@@ -349,6 +349,12 @@ export const skills = pgTable(
     name: text("name").notNull(),
     description: text("description").notNull(),
     body: text("body").notNull(),
+    /** Extra files next to SKILL.md: relative path → text. */
+    files: jsonb("files").notNull().default({}),
+    /** "github:owner/repo/path@ref" for imported skills. */
+    source: text("source"),
+    pluginId: text("plugin_id"),
+    enabled: boolean("enabled").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
@@ -496,6 +502,90 @@ export const usage = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("usage_user_idx").on(t.userId, t.createdAt)],
+);
+
+// ---------- Extensions (MCP servers, plugins, suggestions) ----------
+
+export const extensions = pgTable(
+  "extensions",
+  {
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    catalogId: text("catalog_id"),
+    pluginId: text("plugin_id"),
+    source: text("source").notNull(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    icon: text("icon"),
+    /** McpServerConfig (packages/shared/extensions.ts) incl. user-chosen tool policies. */
+    config: jsonb("config").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    /** null = all bots */
+    botIds: text("bot_ids").array(),
+    /** Cached tools/list result of the default account: [{ name, title, description, inputSchema, annotations }] */
+    tools: jsonb("tools").notNull().default([]),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("extensions_user_idx").on(t.userId)],
+);
+
+export const extensionAccounts = pgTable(
+  "extension_accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    extensionId: text("extension_id").notNull(),
+    label: text("label").notNull(),
+    status: text("status").notNull().default("ok"),
+    error: text("error"),
+    isDefault: boolean("is_default").notNull().default(false),
+    /** AES-GCM encrypted JSON: OAuth tokens / client info / api key. Never sent to clients. */
+    secret: text("secret"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("extension_accounts_ext_idx").on(t.extensionId)],
+);
+
+/** Pending OAuth logins (state → verifier, account). */
+export const oauthFlows = pgTable("oauth_flows", {
+  id: text("id").primaryKey(),
+  userId: userRef(),
+  extensionId: text("extension_id").notNull(),
+  accountId: text("account_id").notNull(),
+  /** Encrypted JSON: code verifier, client info, discovery state. */
+  secret: text("secret").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: createdAt(),
+});
+
+export const plugins = pgTable("plugins", {
+  id: text("id").primaryKey(),
+  userId: userRef(),
+  catalogId: text("catalog_id"),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  version: text("version"),
+  origin: text("origin").notNull(),
+  createdAt: createdAt(),
+});
+
+export const extensionSuggestions = pgTable(
+  "extension_suggestions",
+  {
+    id: text("id").primaryKey(),
+    userId: userRef(),
+    botId: text("bot_id").notNull(),
+    kind: text("kind").notNull(),
+    catalogId: text("catalog_id").notNull(),
+    name: text("name").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status").notNull().default("open"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("extension_suggestions_user_idx").on(t.userId, t.status)],
 );
 
 export const authSchema = { users, sessions, accounts, verifications, passkeys };

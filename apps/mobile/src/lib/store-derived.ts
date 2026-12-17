@@ -16,6 +16,8 @@ export function previewOf(msg: Message, bots: Record<string, Bot>): string | nul
         return 'Auftrag gestartet';
       case 'approval':
         return 'Freigabe angefragt';
+      case 'suggestion':
+        return `Vorschlag: ${p.name}`;
       case 'notice':
         return p.text;
       case 'tool':

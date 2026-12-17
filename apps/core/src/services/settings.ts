@@ -106,9 +106,13 @@ export class SettingsService {
     return (await this.instance()).harnesses.filter((h) => h.enabled);
   }
 
-  /** Client view: the Firecrawl key is never returned, only "set" or "". */
+  /** Client view: the Firecrawl key and the Google client secret are never returned, only "set" or "". */
   redact(s: InstanceSettings): InstanceSettings {
-    return { ...s, firecrawl: { ...s.firecrawl, apiKey: s.firecrawl.apiKey ? "set" : "" } };
+    return {
+      ...s,
+      firecrawl: { ...s.firecrawl, apiKey: s.firecrawl.apiKey ? "set" : "" },
+      google: { ...s.google, clientSecret: s.google.clientSecret ? "set" : "" },
+    };
   }
 
   async user(userId: string): Promise<UserSettings> {

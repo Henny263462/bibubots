@@ -432,6 +432,13 @@ export function registerApiRoutes(app: Hono<AppEnv>, core: Core) {
           apiKey: key === undefined || key === "set" ? cur.firecrawl.apiKey : String(key),
         };
       }
+      if (patch.google) {
+        const sec = r.google?.clientSecret;
+        patch.google = {
+          clientId: String(r.google?.clientId ?? cur.google.clientId).trim(),
+          clientSecret: sec === undefined || sec === "set" ? cur.google.clientSecret : String(sec).trim(),
+        };
+      }
       if (patch.harnesses) patch.harnesses = normalizeHarnesses(r.harnesses);
       const next = await core.settings.updateInstance(patch);
       if (patch.killSwitch === true && !cur.killSwitch) await core.orchestrator.killAll(null);

@@ -122,6 +122,7 @@ export function MemoryTab({ botId }: { botId: string }) {
   return (
     <div className="flex h-full flex-col">
       <TabToolbar
+        className="mx-auto w-full max-w-[760px]"
         action={
           <IconButton label="Erinnerung hinzufügen" size="sm" variant="outline" onClick={() => setAdding((v) => !v)}>
             <Plus />
@@ -137,57 +138,59 @@ export function MemoryTab({ botId }: { botId: string }) {
           ]}
         />
       </TabToolbar>
-      <div className="scroll-area min-h-0 flex-1 space-y-2 px-2 pb-4">
-        {total > 0 ? (
-          <div className="relative px-2">
-            <Search className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Gedächtnis durchsuchen"
-              aria-label="Gedächtnis durchsuchen"
-              className="h-9 w-full rounded-full border border-transparent bg-surface pr-3 pl-8 text-[13px] transition-[border-color] duration-[120ms] placeholder:text-muted focus:border-border"
-            />
-          </div>
-        ) : null}
-        <AnimatePresence initial={false}>
-          {adding ? (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.16 }} className="overflow-hidden px-2">
-              <div className="space-y-2 rounded-2xl border border-border p-3">
-                <Textarea autoFocus value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Was soll sich der Bot merken?" className="min-h-20 text-[13px]" />
-                <div className="flex justify-end gap-1.5">
-                  <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
-                    <X className="size-3.5" /> Abbrechen
-                  </Button>
-                  <Button size="sm" variant="primary" loading={busy} disabled={!newText.trim()} onClick={add}>
-                    Merken
-                  </Button>
-                </div>
-              </div>
-            </motion.div>
+      <div className="scroll-area min-h-0 flex-1 px-2 pb-4">
+        <div className="mx-auto w-full max-w-[760px] space-y-2">
+          {total > 0 ? (
+            <div className="relative px-2">
+              <Search className="pointer-events-none absolute top-1/2 left-5 size-3.5 -translate-y-1/2 text-muted" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Gedächtnis durchsuchen"
+                aria-label="Gedächtnis durchsuchen"
+                className="h-9 w-full rounded-full border border-transparent bg-surface pr-3 pl-8 text-[13px] transition-[border-color] duration-[120ms] placeholder:text-muted focus:border-border"
+              />
+            </div>
           ) : null}
-        </AnimatePresence>
-        {q.isLoading ? (
-          <LoadingState />
-        ) : list.length === 0 ? (
-          term ? (
-            <EmptyState icon={<Search />} text="Keine Erinnerung passt zu deiner Suche." />
-          ) : adding ? null : (
-            <EmptyState
-              icon={<Brain />}
-              text={scope === "bot" ? "Hier steht, was sich der Bot über dich und seine Arbeit merkt." : "Gemeinsame Erinnerungen kennen alle deine Bots."}
-              action={addButton}
-            />
-          )
-        ) : (
-          <div className="space-y-0.5">
-            <AnimatePresence initial={false}>
-              {list.map((m) => (
-                <MemoryItem key={m.id} memory={m} onSaved={(u) => setList((l) => l.map((x) => (x.id === u.id ? u : x)))} onDeleted={(id) => setList((l) => l.filter((x) => x.id !== id))} />
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
+          <AnimatePresence initial={false}>
+            {adding ? (
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.16 }} className="overflow-hidden px-2">
+                <div className="space-y-2 rounded-2xl border border-border p-3">
+                  <Textarea autoFocus value={newText} onChange={(e) => setNewText(e.target.value)} placeholder="Was soll sich der Bot merken?" className="min-h-20 text-[13px]" />
+                  <div className="flex justify-end gap-1.5">
+                    <Button size="sm" variant="ghost" onClick={() => setAdding(false)}>
+                      <X className="size-3.5" /> Abbrechen
+                    </Button>
+                    <Button size="sm" variant="primary" loading={busy} disabled={!newText.trim()} onClick={add}>
+                      Merken
+                    </Button>
+                  </div>
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+          {q.isLoading ? (
+            <LoadingState />
+          ) : list.length === 0 ? (
+            term ? (
+              <EmptyState icon={<Search />} text="Keine Erinnerung passt zu deiner Suche." />
+            ) : adding ? null : (
+              <EmptyState
+                icon={<Brain />}
+                text={scope === "bot" ? "Hier steht, was sich der Bot über dich und seine Arbeit merkt." : "Gemeinsame Erinnerungen kennen alle deine Bots."}
+                action={addButton}
+              />
+            )
+          ) : (
+            <div className="space-y-0.5">
+              <AnimatePresence initial={false}>
+                {list.map((m) => (
+                  <MemoryItem key={m.id} memory={m} onSaved={(u) => setList((l) => l.map((x) => (x.id === u.id ? u : x)))} onDeleted={(id) => setList((l) => l.filter((x) => x.id !== id))} />
+                ))}
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

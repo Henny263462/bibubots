@@ -21,8 +21,8 @@ import { useBoxFiles } from "./use-box-files";
 const VIEW_KEY = "bibu-box-view";
 
 /** File browser of the whole box home: breadcrumbs, list/grid, sort, search, upload, preview. */
-export function FileBrowser() {
-  const [path, setPath] = useState(BOX_HOME);
+export function FileBrowser({ target }: { target?: { path?: string; key: number } | null }) {
+  const [path, setPath] = useState(target?.path ?? BOX_HOME);
   const [hidden, setHidden] = useState(false);
   const [view, setView] = useState<"list" | "grid">(() => (typeof window !== "undefined" && localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list"));
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "name", dir: "asc" });
@@ -37,7 +37,19 @@ export function FileBrowser() {
   const [deleting, setDeleting] = useState<BoxFileEntry[] | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const files = useBoxFiles(path, hidden);
+
+  // Jump requests from elsewhere ("Im Dateibrowser öffnen" in Speicher).
+  const [seenKey, setSeenKey] = useState(target?.key);
+  if (target && target.key !== seenKey) {
+    setSeenKey(target.key);
+    if (target.path) {
+      setPath(target.path);
+      setSelected([]);
+      setSearch("");
+    }
+  }
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -86,7 +98,11 @@ export function FileBrowser() {
   // Keyboard: Delete removes the selection, Escape clears it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.closest("input, textarea, [role=dialog]")) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("input, textarea")) return;
+      // Ignore keys in other dialogs (the browser itself may live in the settings dialog).
+      const dialog = el?.closest("[role=dialog]");
+      if (dialog && !dialog.contains(rootRef.current)) return;
       if (e.key === "Escape") setSelected([]);
       if ((e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) && selectedEntries.length) setDeleting(selectedEntries);
     };
@@ -115,7 +131,7 @@ export function FileBrowser() {
   const searching = debounced.length > 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <nav className="no-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-[13.5px]">
           {crumbs(path).map((c, i, all) => (

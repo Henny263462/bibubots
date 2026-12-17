@@ -21,7 +21,7 @@ export function ProfileOverview({ bot }: { bot: Bot }) {
   const state = useBotAvatarState(bot.id);
   const model = useModelSummary(bot);
   const statusLabel = state === "done" ? "Fertig" : (BOT_STATUS_LABEL[state as BotStatus] ?? BOT_STATUS_LABEL.idle);
-  const tools = TOOL_GROUPS.filter((g) => bot.toolGroups.includes(g.id));
+  const tools = TOOL_GROUPS.filter((g) => g.alwaysOn || bot.toolGroups.includes(g.id));
 
   return (
     <div className="space-y-3">

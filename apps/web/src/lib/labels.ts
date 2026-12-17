@@ -8,7 +8,8 @@ export const EFFORT_LABEL: Record<Effort, string> = {
   max: "Maximal",
 };
 
-export const TOOL_GROUPS: { id: ToolGroup; label: string; hint: string }[] = [
+/** Tool groups with German labels. `alwaysOn` groups are active for every bot and cannot be switched off. */
+export const TOOL_GROUPS: { id: ToolGroup; label: string; hint: string; alwaysOn?: boolean }[] = [
   { id: "chat", label: "Chat", hint: "Nachrichten senden, reagieren" },
   { id: "tasks", label: "Aufträge", hint: "Längere Arbeit im Hintergrund" },
   { id: "memory", label: "Gedächtnis", hint: "Sich Dinge merken" },
@@ -19,6 +20,7 @@ export const TOOL_GROUPS: { id: ToolGroup; label: string; hint: string }[] = [
   { id: "screen", label: "Bildschirm", hint: "Maus und Tastatur (Computer Use)" },
   { id: "bots", label: "Bots", hint: "Andere Bots anschreiben und erstellen" },
   { id: "notify", label: "Benachrichtigungen", hint: "Dich per Push erreichen" },
+  { id: "extensions", label: "Erweiterungen", hint: "Passende Erweiterungen vorschlagen", alwaysOn: true },
 ];
 
 export const BOT_STATUS_LABEL: Record<BotStatus, string> = {

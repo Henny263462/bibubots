@@ -1,7 +1,6 @@
 "use client";
 
 import type { HarnessDef } from "@bibubots/shared";
-import Link from "next/link";
 import { useApp } from "@/store/app";
 import { HarnessRow } from "./harness-row";
 
@@ -18,9 +17,9 @@ export function HarnessLogins() {
   const hint = isAdmin ? (
     <p className="px-1 text-[12.5px] text-muted">
       Weitere Harnesses wie Gemini CLI, OpenCode, Qwen Code, Grok oder Cursor schaltest du unter{" "}
-      <Link href="/admin" className="underline underline-offset-2 hover:text-fg">
+      <button onClick={() => useApp.getState().openSettings("admin")} className="underline underline-offset-2 hover:text-fg">
         Verwaltung → Instanz
-      </Link>{" "}
+      </button>{" "}
       frei. Danach lassen sie sich hier installieren.
     </p>
   ) : null;

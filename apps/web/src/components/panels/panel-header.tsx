@@ -1,7 +1,7 @@
 "use client";
 
 import type { Bot } from "@bibubots/shared";
-import { ChevronLeft, X } from "lucide-react";
+import { Settings2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { BotAvatar, GroupAvatar } from "@/components/bots/bot-avatar";
 import { HarnessLogo } from "@/components/bots/harness-logo";
@@ -31,57 +31,64 @@ export function ModelChip({ bot }: { bot: Pick<Bot, "harness" | "model" | "effor
   );
 }
 
-function HeaderShell({ back, children, onClose }: { back?: ReactNode; children: ReactNode; onClose?: () => void }) {
+function HeaderShell({ children, onSettings, settingsLabel, onClose }: { children: ReactNode; onSettings?: () => void; settingsLabel: string; onClose?: () => void }) {
   return (
     <div className="flex shrink-0 items-center gap-3 px-4 pt-4 pb-3">
-      {back}
       {children}
-      {onClose ? (
-        <IconButton label="Schließen" size="sm" onClick={onClose} className="-mr-1 self-start">
-          <X />
-        </IconButton>
-      ) : null}
+      <div className="-mr-1 flex shrink-0 items-center gap-0.5 self-start">
+        {onSettings ? (
+          <IconButton label={settingsLabel} size="sm" onClick={onSettings}>
+            <Settings2 />
+          </IconButton>
+        ) : null}
+        {onClose ? (
+          <IconButton label="Schließen" size="sm" onClick={onClose}>
+            <X />
+          </IconButton>
+        ) : null}
+      </div>
     </div>
   );
 }
 
-export function BotHeader({ botId, onBack, onClose }: { botId: string; onBack?: () => void; onClose?: () => void }) {
+const IDENTITY = "-m-1 flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1 text-left transition-colors duration-[120ms] hover:bg-hover";
+
+/** Bot identity on top of the live panel; it and the gear open the bot settings dialog. */
+export function BotHeader({ botId, onClose }: { botId: string; onClose?: () => void }) {
   const bot = useApp((s) => s.bots[botId]);
+  const openBotSettings = useApp((s) => s.openBotSettings);
   return (
-    <HeaderShell
-      onClose={onClose}
-      back={
-        onBack ? (
-          <IconButton label="Zurück zur Gruppe" size="sm" onClick={onBack} className="-ml-1.5">
-            <ChevronLeft />
-          </IconButton>
-        ) : null
-      }
-    >
-      <BotAvatar botId={botId} size={48} statusDot />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] leading-5 font-semibold">{bot?.name ?? "Bot"}</div>
-        {bot?.role ? <div className="truncate text-[13px] leading-[18px] text-muted">{bot.role}</div> : null}
-        {bot ? (
-          <div className="mt-1.5 flex min-w-0">
-            <ModelChip bot={bot} />
-          </div>
-        ) : null}
-      </div>
+    <HeaderShell onClose={onClose} onSettings={() => openBotSettings(botId)} settingsLabel="Bot-Einstellungen">
+      <button onClick={() => openBotSettings(botId)} className={IDENTITY}>
+        <BotAvatar botId={botId} size={48} statusDot />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-5 font-semibold">{bot?.name ?? "Bot"}</span>
+          {bot?.role ? <span className="block truncate text-[13px] leading-[18px] text-muted">{bot.role}</span> : null}
+          {bot ? (
+            <span className="mt-1.5 flex min-w-0">
+              <ModelChip bot={bot} />
+            </span>
+          ) : null}
+        </span>
+      </button>
     </HeaderShell>
   );
 }
 
-export function GroupHeader({ title, botIds, onClose }: { title: string; botIds: string[]; onClose?: () => void }) {
+/** Group identity on top of the live panel; it and the gear open the group settings dialog. */
+export function GroupHeader({ conversationId, title, botIds, onClose }: { conversationId: string; title: string; botIds: string[]; onClose?: () => void }) {
+  const openGroupSettings = useApp((s) => s.openGroupSettings);
   return (
-    <HeaderShell onClose={onClose}>
-      <GroupAvatar botIds={botIds} size={48} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] leading-5 font-semibold">{title}</div>
-        <div className="truncate text-[13px] leading-[18px] text-muted">
-          Gruppe · {botIds.length} {botIds.length === 1 ? "Bot" : "Bots"}
-        </div>
-      </div>
+    <HeaderShell onClose={onClose} onSettings={() => openGroupSettings(conversationId)} settingsLabel="Gruppe verwalten">
+      <button onClick={() => openGroupSettings(conversationId)} className={IDENTITY}>
+        <GroupAvatar botIds={botIds} size={48} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-5 font-semibold">{title}</span>
+          <span className="block truncate text-[13px] leading-[18px] text-muted">
+            Gruppe · {botIds.length} {botIds.length === 1 ? "Bot" : "Bots"}
+          </span>
+        </span>
+      </button>
     </HeaderShell>
   );
 }

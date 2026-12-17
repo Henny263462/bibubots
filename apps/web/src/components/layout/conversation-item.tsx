@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { setChatArchived } from "@/lib/archive";
 import { setChatPinned } from "@/lib/pin";
 import { cn, errorMessage, formatListTime, plainPreview } from "@/lib/utils";
-import { showPanel, useApp } from "@/store/app";
+import { useApp } from "@/store/app";
 
 /** One chat in the sidebar list, with its context menu (pin, mute, archive, delete). */
 export function ConversationItem({ conversation: c, active, archived }: { conversation: Conversation; active: boolean; archived: boolean }) {
@@ -114,8 +114,9 @@ export function ConversationItem({ conversation: c, active, archived }: { conver
           </ContextMenuItem>
           <ContextMenuItem
             onSelect={() => {
-              router.push(href);
-              setTimeout(() => showPanel({ tab: c.kind === "group" ? "group" : "profile", botId: null }), 50);
+              const s = useApp.getState();
+              if (c.kind === "group") s.openGroupSettings(c.id);
+              else if (c.botId) s.openBotSettings(c.botId);
             }}
           >
             <Pencil /> Bearbeiten

@@ -1,7 +1,7 @@
 "use client";
 
 import type { UserSettings } from "@bibubots/shared";
-import { Box, ChevronsUpDown, LogOut, Monitor, Moon, Settings, ShieldCheck, Sun, Wrench } from "lucide-react";
+import { Box, ChevronsUpDown, LogOut, Monitor, Moon, Puzzle, Settings, ShieldCheck, Sun, Wrench } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -45,10 +45,11 @@ const THEMES: { value: ThemePref; label: string; icon: ReactNode }[] = [
   { value: "system", label: "System", icon: <Monitor /> },
 ];
 
-/** Account row at the bottom of the sidebar; opens settings, box, admin, theme and sign-out. */
+/** Account row at the bottom of the sidebar; opens settings, extensions, box, admin, theme and sign-out. */
 export function AccountMenu() {
   const router = useRouter();
   const openSettings = useApp((s) => s.openSettings);
+  const openExtensions = useApp((s) => s.openExtensions);
   const user = useApp((s) => s.user);
   const theme = useApp((s) => s.settings?.theme ?? "system");
   const pendingCount = useApp((s) => Object.values(s.approvals).filter((a) => a.status === "pending").length);
@@ -73,7 +74,10 @@ export function AccountMenu() {
         <DropdownItem onSelect={() => openSettings("general")}>
           <Settings /> Einstellungen
         </DropdownItem>
-        <DropdownItem onSelect={() => router.push("/box")}>
+        <DropdownItem onSelect={() => openExtensions()}>
+          <Puzzle /> Erweiterungen
+        </DropdownItem>
+        <DropdownItem onSelect={() => openSettings("box")}>
           <Box /> Box
         </DropdownItem>
         <DropdownItem onSelect={() => router.push("/approvals")}>
@@ -81,7 +85,7 @@ export function AccountMenu() {
           {pendingCount > 0 ? <CountBadge count={pendingCount} /> : null}
         </DropdownItem>
         {user.role === "admin" ? (
-          <DropdownItem onSelect={() => router.push("/admin")}>
+          <DropdownItem onSelect={() => openSettings("admin")}>
             <Wrench /> Verwaltung
           </DropdownItem>
         ) : null}

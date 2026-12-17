@@ -146,12 +146,13 @@ export function ToolGroupPicker({ value, onChange, narrow }: { value: ToolGroup[
     return (
       <div className="flex flex-wrap gap-1.5">
         {TOOL_GROUPS.map((g) => {
-          const on = value.includes(g.id);
+          const on = g.alwaysOn || value.includes(g.id);
           return (
             <button
               key={g.id}
-              title={g.hint}
+              title={g.alwaysOn ? `${g.hint} (immer an)` : g.hint}
               aria-pressed={on}
+              disabled={g.alwaysOn}
               onClick={() => toggle(g.id)}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition-colors duration-[120ms] ease-out",
@@ -169,11 +170,12 @@ export function ToolGroupPicker({ value, onChange, narrow }: { value: ToolGroup[
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       {TOOL_GROUPS.map((g) => {
-        const on = value.includes(g.id);
+        const on = g.alwaysOn || value.includes(g.id);
         return (
           <button
             key={g.id}
             aria-pressed={on}
+            disabled={g.alwaysOn}
             onClick={() => toggle(g.id)}
             className={cn(
               "flex items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors duration-[120ms] ease-out",
@@ -185,7 +187,7 @@ export function ToolGroupPicker({ value, onChange, narrow }: { value: ToolGroup[
             </span>
             <span className="min-w-0">
               <span className="block text-[13px] font-medium">{g.label}</span>
-              <span className="block truncate text-[12px] text-muted">{g.hint}</span>
+              <span className="block truncate text-[12px] text-muted">{g.alwaysOn ? `${g.hint} · immer an` : g.hint}</span>
             </span>
           </button>
         );

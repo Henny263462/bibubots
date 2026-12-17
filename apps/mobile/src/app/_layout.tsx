@@ -69,6 +69,9 @@ export default function RootLayout() {
                   <Stack.Screen name="bot/instructions" options={{ presentation: 'fullScreenModal' }} />
                   <Stack.Screen name="worklog" options={{ presentation: 'modal' }} />
                   <Stack.Screen name="harness-login" options={{ presentation: 'modal' }} />
+                  <Stack.Screen name="extensions/index" />
+                  <Stack.Screen name="extensions/[id]" />
+                  <Stack.Screen name="extensions/login" options={{ presentation: 'modal' }} />
                 </Stack.Protected>
                 <Stack.Protected guard={status !== 'signedIn'}>
                   <Stack.Screen name="login" />

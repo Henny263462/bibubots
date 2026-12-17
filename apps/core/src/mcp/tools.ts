@@ -7,6 +7,7 @@ import { textOf, toBot, type BotRow, type TaskRow } from "../services/serialize.
 import { berlinTime, HttpError, shortRef, truncate } from "../util.js";
 import type { LeaseState } from "../services/lease.js";
 import { CHAT_HANDLERS } from "./chat-tools.js";
+import { EXTENSION_HANDLERS } from "./extension-tools.js";
 import { fail, mainConversation, ok, type Handler, type ToolCtx } from "./tool-ctx.js";
 
 export { fail, mainConversation, ok, type Binding, type Handler, type ToolCtx } from "./tool-ctx.js";
@@ -74,6 +75,7 @@ function describeHolder(st: LeaseState): string {
 
 export const HANDLERS: Record<string, Handler> = {
   ...CHAT_HANDLERS,
+  ...EXTENSION_HANDLERS,
 
   // ---------------- bots
   async bots_list(ctx) {

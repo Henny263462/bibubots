@@ -7,8 +7,11 @@ import { z } from "zod";
 import type { Core } from "../core.js";
 import { mcpTokens } from "../db/schema.js";
 import { newId, randomToken, sha256 } from "../ids.js";
+import type { ApprovalRequest } from "../services/approvals.js";
+import { isExternalName, type ExternalTool } from "../services/extensions/bot-tools.js";
 import type { ApprovalRow, BotRow } from "../services/serialize.js";
 import { errorMessage, logger, truncate } from "../util.js";
+import { externalAsMcp, runExternal, summarizeExternal } from "./external.js";
 import { boxTool, fail, HANDLERS, ok, type Binding } from "./tools.js";
 import { callableTools, searchTools, visibleTools } from "./visibility.js";
 
@@ -118,7 +121,17 @@ export class Gateway {
   async listTools(b: Binding): Promise<Tool[]> {
     const bot = await this.botFor(b);
     if (!bot) return [];
-    return visibleTools(bot.toolGroups as ToolGroup[], { mode: b.mode, isTask: Boolean(b.taskId) }).map(toMcpTool);
+    const own = visibleTools(bot.toolGroups as ToolGroup[], { mode: b.mode, isTask: Boolean(b.taskId) }).map(toMcpTool);
+    // meta mode: external tools are found through tools_search.
+    if (b.mode === "meta") return own;
+    return [...own, ...(await this.external(b, bot)).map(externalAsMcp)];
+  }
+
+  private async external(b: Binding, bot: BotRow): Promise<ExternalTool[]> {
+    return this.core.extensions.tools.forBot(b.userId, bot.id).catch((e) => {
+      log.warn(`external tools failed: ${errorMessage(e)}`);
+      return [];
+    });
   }
 
   /** Entry for tools/call (also used by tests). */
@@ -130,11 +143,13 @@ export class Gateway {
     if (name === "tools_search") {
       const q = z.object({ query: z.string(), limit: z.number().int().min(1).max(10).default(5) }).safeParse(args);
       if (!q.success) return fail("Ungültige Eingabe für tools_search.");
-      const found = searchTools(callable, q.data.query, q.data.limit);
+      const ext = await this.external(b, bot);
+      const pool = [...callable.map((t) => ({ ...t, schema: inputSchema(t) })), ...ext.map((t) => ({ ...t, schema: t.inputSchema }))];
+      const found = searchTools(pool, q.data.query, q.data.limit);
       return ok(
         found.length
           ? JSON.stringify(
-              found.map((t) => ({ name: t.name, description: t.description, inputSchema: inputSchema(t) })),
+              found.map((t) => ({ name: t.name, description: t.description, inputSchema: t.schema })),
               null,
               2,
             )
@@ -147,6 +162,7 @@ export class Gateway {
       if (q.data.name === "tools_call" || q.data.name === "tools_search") return fail("Bitte direkt aufrufen.");
       return this.callTool(b, q.data.name, q.data.args);
     }
+    if (isExternalName(name)) return this.callExternal(b, bot, name, args ?? {});
     const def = callable.find((t) => t.name === name);
     if (!def) return fail(`Werkzeug „${name}“ ist für dich nicht freigeschaltet.`);
     const parsed = def.input.safeParse(args ?? {});
@@ -159,19 +175,47 @@ export class Gateway {
     // Replying in the current chat is the bot's normal answer: never gated by rules.
     if (name === "send_message") return this.execute(b, bot, def, input);
     const special = name === "bots_update_instructions";
-    const outcome = await this.core.approvals.request({
-      userId: b.userId,
-      botId: bot.id,
-      taskId: b.taskId,
+    const blocked = await this.gate(b, bot, {
       conversationId,
-      sessionKey: b.sessionKey,
-      source: "tool",
       tool: name,
       input,
       summary: summarizeCall(name, input),
       risk: def.risk,
       ...(special ? { diff: { before: bot.instructions, after: String(input.instructions ?? "") }, forceAsk: true } : {}),
     });
+    if (blocked) return blocked;
+    return this.execute(b, bot, def, input);
+  }
+
+  /** Tool of an installed MCP server. Policy "ask" → the person confirms first; "allow" → normal rules for reading. */
+  private async callExternal(b: Binding, bot: BotRow, name: string, input: Record<string, unknown>): Promise<ToolResult> {
+    const t = await this.core.extensions.tools.find(b.userId, bot.id, name);
+    if (!t) return fail(`Werkzeug „${name}“ ist nicht verfügbar. Die Erweiterung ist aus oder nicht verbunden.`);
+    const conversationId = b.conversationId ?? (await this.core.chat.directConversation(bot.id))?.id ?? null;
+    const ask = t.policy === "ask";
+    const blocked = await this.gate(b, bot, {
+      conversationId,
+      tool: name,
+      input,
+      summary: summarizeExternal(t, input),
+      risk: ask ? t.risk : "read",
+      ...(ask ? { forceAsk: true } : {}),
+    });
+    if (blocked) return blocked;
+    const res = await runExternal(this.core, b, bot, t, input, ask);
+    await this.audit(b, name, input, res.isError ? "error" : "ok");
+    return res;
+  }
+
+  /** Rules + human approval. Returns a result if the call must not run (now). */
+  private async gate(
+    b: Binding,
+    bot: BotRow,
+    req: Pick<ApprovalRequest, "conversationId" | "tool" | "input" | "summary" | "risk" | "diff" | "forceAsk">,
+  ): Promise<ToolResult | null> {
+    const name = req.tool;
+    const input = req.input;
+    const outcome = await this.core.approvals.request({ userId: b.userId, botId: bot.id, taskId: b.taskId, sessionKey: b.sessionKey, source: "tool", ...req });
     if (outcome.decision === "deny") {
       await this.audit(b, name, input, "denied");
       return fail("Diese Aktion ist durch eine Regel verboten.");
@@ -190,7 +234,7 @@ export class Gateway {
       }
       if (this.core.orchestrator.isBotBusy(bot.id)) await this.core.bots.setStatus(bot, "working");
     }
-    return this.execute(b, bot, def, input);
+    return null;
   }
 
   private async execute(b: Binding, bot: BotRow, def: ToolDef, input: Record<string, unknown>): Promise<ToolResult> {
@@ -220,7 +264,7 @@ export class Gateway {
     const bot = await this.core.bots.byId(a.botId);
     if (!bot || bot.archivedAt) return;
     const def = toolByName(a.tool);
-    if (!def) return;
+    if (!def && !isExternalName(a.tool)) return;
     const b: Binding = {
       tokenId: "deferred",
       userId: a.userId,
@@ -230,7 +274,15 @@ export class Gateway {
       taskId: a.taskId,
       mode: "native",
     };
-    const res = await this.execute(b, bot, def, (a.input ?? {}) as Record<string, unknown>);
+    const input = (a.input ?? {}) as Record<string, unknown>;
+    let res: ToolResult;
+    if (def) res = await this.execute(b, bot, def, input);
+    else {
+      const t = await this.core.extensions.tools.find(a.userId, bot.id, a.tool);
+      if (!t) return;
+      res = await runExternal(this.core, b, bot, t, input, true);
+      await this.audit(b, a.tool, input, res.isError ? "error" : "ok");
+    }
     const text = res.content.map((c) => (c.type === "text" ? c.text : "[Bild]")).join("\n");
     await this.core.orchestrator.systemInput(
       a.userId,

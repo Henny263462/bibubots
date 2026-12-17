@@ -102,14 +102,16 @@ export class SkillService {
   }
 
   /** Bot-specific skills override shared skills with the same name. */
-  async forBot(bot: Pick<BotRow, "id" | "userId">): Promise<SkillFile[]> {
+  async forBot(bot: Pick<BotRow, "id" | "userId">): Promise<Required<SkillFile>[]> {
     const rows = await this.list(bot.userId, bot.id);
     const byName = new Map<string, SkillRow>();
     for (const r of rows) {
       const prev = byName.get(r.name);
       if (!prev || (r.botId && !prev.botId)) byName.set(r.name, r);
     }
-    return [...byName.values()].map((r) => ({ name: r.name, description: r.description, body: r.body }));
+    return [...byName.values()]
+      .filter((r) => r.enabled)
+      .map((r) => ({ name: r.name, description: r.description, body: r.body, files: (r.files ?? {}) as Record<string, string> }));
   }
 
   /** Create or update by (user, bot|shared, name). */
@@ -140,7 +142,22 @@ export class SkillService {
     return (await this.upsert(userId, botId, name, description, body)).row;
   }
 
-  async update(userId: string, id: string, patch: { description?: string; body?: string }): Promise<SkillRow> {
+  /** Import (or re-import) a skill from GitHub / a plugin. Same name → replaced. */
+  async importSkill(
+    userId: string,
+    s: { name: string; description: string; body: string; files: Record<string, string>; source: string; pluginId: string | null },
+  ): Promise<SkillRow> {
+    const { row } = await this.upsert(userId, null, s.name, s.description, s.body);
+    const [u] = await this.core.db
+      .update(skills)
+      .set({ files: s.files, source: s.source, pluginId: s.pluginId, updatedAt: new Date() })
+      .where(eq(skills.id, row.id))
+      .returning();
+    void this.syncAfterChange(userId, null);
+    return u!;
+  }
+
+  async update(userId: string, id: string, patch: { description?: string; body?: string; enabled?: boolean }): Promise<SkillRow> {
     const cur = await this.get(userId, id);
     const [row] = await this.core.db
       .update(skills)

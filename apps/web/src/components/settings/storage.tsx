@@ -3,7 +3,6 @@
 import type { CleanCategory, StorageReport } from "@bibubots/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, FolderOpen, RotateCw, Trash2, TriangleAlert } from "lucide-react";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/lib/api";
 import { errorMessage, formatRelative } from "@/lib/utils";
+import { useApp } from "@/store/app";
 import { formatSize, homePath } from "./format";
 import { CATEGORY_LABELS, StorageBar } from "./storage-bar";
 
@@ -201,10 +201,8 @@ export function StorageSettings() {
                   {homePath(t.path)}
                 </span>
                 <span className="text-[12.5px] text-muted tabular-nums">{formatSize(t.bytes)}</span>
-                <IconButton label="Im Dateibrowser öffnen" size="sm" asChild>
-                  <Link href={`/box?path=${encodeURIComponent(browsePath(t.path, t.dir))}`}>
-                    <FolderOpen />
-                  </Link>
+                <IconButton label="Im Dateibrowser öffnen" size="sm" onClick={() => useApp.getState().openBox({ path: browsePath(t.path, t.dir) })}>
+                  <FolderOpen />
                 </IconButton>
               </div>
             ))}

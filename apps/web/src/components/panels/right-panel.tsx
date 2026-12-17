@@ -2,49 +2,26 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useState } from "react";
+import { BotAvatar } from "@/components/bots/bot-avatar";
 import { Sheet } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/lib/use-now";
-import { PANEL_INLINE_QUERY, useApp } from "@/store/app";
-import { GroupTab } from "./group-tab";
-import { MemoryTab } from "./memory-tab";
-import { BOT_TABS, PanelNav, type BotTab } from "./panel-nav";
+import { cn } from "@/lib/utils";
+import { PANEL_INLINE_QUERY, useApp, type PanelTab } from "@/store/app";
 import { BotHeader, GroupHeader } from "./panel-header";
-import { ProfileTab } from "./profile/profile-tab";
-import { RoutinesTab } from "./routines-tab";
+import { LIVE_TABS, PanelNav } from "./panel-nav";
 import { ScreenTab } from "./screen-tab";
-import { SkillsTab } from "./skills-tab";
 import { TasksTab } from "./tasks-tab";
 
 const PANEL_W = 380;
 const TAB_EASE = [0.22, 1, 0.36, 1] as const;
 
-function TabContent({ tab, botId }: { tab: BotTab; botId: string }) {
-  const bot = useApp((s) => s.bots[botId]);
-  if (!bot) return null;
-  switch (tab) {
-    case "profile":
-      return <ProfileTab bot={bot} />;
-    case "screen":
-      return <ScreenTab botId={bot.id} />;
-    case "tasks":
-      return <TasksTab botId={bot.id} />;
-    case "memory":
-      return <MemoryTab botId={bot.id} />;
-    case "routines":
-      return <RoutinesTab botId={bot.id} />;
-    case "skills":
-      return <SkillsTab botId={bot.id} />;
-  }
-}
-
-/** Icon nav + crossfading tab content (slides a few px in the direction of travel). */
-function BotTabs({ botId }: { botId: string }) {
+/** Segmented nav + crossfading live view (slides a few px in the direction of travel). */
+function LiveTabs({ botId }: { botId: string }) {
   const id = useId();
-  const panelTab = useApp((s) => s.panelTab);
+  const tab = useApp((s) => s.panelTab);
   const setPanel = useApp((s) => s.setPanel);
   const exists = useApp((s) => !!s.bots[botId]);
-  const tab: BotTab = panelTab === "group" ? "profile" : panelTab;
-  const index = BOT_TABS.findIndex((t) => t.id === tab);
+  const index = LIVE_TABS.findIndex((t) => t.id === tab);
   // Direction of travel, derived during render (no effect, no ref).
   const [nav, setNav] = useState({ index, dir: 0 });
   if (nav.index !== index) setNav({ index, dir: index > nav.index ? 1 : -1 });
@@ -54,7 +31,7 @@ function BotTabs({ botId }: { botId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-border px-4 pb-3">
-        <PanelNav value={tab} idPrefix={id} onChange={(t) => setPanel({ panelTab: t })} />
+        <PanelNav value={tab} idPrefix={id} onChange={(t: PanelTab) => setPanel({ panelTab: t })} />
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <AnimatePresence initial={false} custom={dir}>
@@ -75,7 +52,7 @@ function BotTabs({ botId }: { botId: string }) {
             transition={{ duration: 0.16, ease: TAB_EASE }}
             className="absolute inset-0"
           >
-            <TabContent tab={tab} botId={botId} />
+            {tab === "screen" ? <ScreenTab botId={botId} /> : <TasksTab botId={botId} />}
           </motion.div>
         </AnimatePresence>
       </div>
@@ -83,32 +60,55 @@ function BotTabs({ botId }: { botId: string }) {
   );
 }
 
+/** Group chats: which member's screen and tasks the panel shows. */
+function MemberPicker({ botIds, value, onChange }: { botIds: string[]; value: string; onChange: (id: string) => void }) {
+  const bots = useApp((s) => s.bots);
+  return (
+    <div role="radiogroup" aria-label="Bot" className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto px-4 pb-3">
+      {botIds.map((id) => {
+        const on = id === value;
+        return (
+          <button
+            key={id}
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(id)}
+            className={cn(
+              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border pr-3 pl-1 text-[12.5px] font-medium transition-colors duration-[120ms]",
+              on ? "border-transparent bg-surface-2 text-fg" : "border-border text-muted hover:bg-hover hover:text-fg",
+            )}
+          >
+            <BotAvatar botId={id} size={22} animate={false} />
+            {bots[id]?.name ?? "Bot"}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Live work of the chat's bot: its screen and its tasks. Settings live in the bot/group dialogs. */
 function PanelBody({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
   const conv = useApp((s) => s.conversations[conversationId]);
   const panelBotId = useApp((s) => s.panelBotId);
-  const panelTab = useApp((s) => s.panelTab);
   const setPanel = useApp((s) => s.setPanel);
   if (!conv) return null;
 
   const isGroup = conv.kind === "group";
-  const botId = isGroup ? panelBotId : (conv.botId ?? null);
   const memberIds = conv.members.filter((m) => m.kind === "bot").map((m) => m.id);
+  const botId = isGroup ? (panelBotId && memberIds.includes(panelBotId) ? panelBotId : (memberIds[0] ?? null)) : (conv.botId ?? null);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {botId ? (
+      {isGroup ? (
         <>
-          <BotHeader botId={botId} onClose={onClose} onBack={isGroup ? () => setPanel({ panelBotId: null, panelTab: "group" }) : undefined} />
-          <BotTabs key={botId} botId={botId} />
+          <GroupHeader conversationId={conv.id} title={conv.title} botIds={memberIds} onClose={onClose} />
+          {botId && memberIds.length > 1 ? <MemberPicker botIds={memberIds} value={botId} onChange={(id) => setPanel({ panelBotId: id })} /> : null}
         </>
-      ) : isGroup ? (
-        <>
-          <GroupHeader title={conv.title} botIds={memberIds} onClose={onClose} />
-          <div className="min-h-0 flex-1 border-t border-border">
-            <GroupTab conversation={conv} onOpenBot={(id) => setPanel({ panelBotId: id, panelTab: panelTab === "group" ? "profile" : panelTab })} />
-          </div>
-        </>
+      ) : botId ? (
+        <BotHeader botId={botId} onClose={onClose} />
       ) : null}
+      {botId ? <LiveTabs key={botId} botId={botId} /> : null}
     </div>
   );
 }
@@ -117,17 +117,16 @@ export function RightPanel({ conversationId }: { conversationId: string }) {
   const open = useApp((s) => s.panelOpen);
   const sheetOpen = useApp((s) => s.sheetOpen);
   const setPanel = useApp((s) => s.setPanel);
-  const kind = useApp((s) => s.conversations[conversationId]?.kind);
   const inline = useMediaQuery(PANEL_INLINE_QUERY, true);
 
   // Reset member selection when switching conversations.
   useEffect(() => {
-    setPanel({ panelBotId: null, sheetOpen: false, ...(kind === "group" ? { panelTab: "group" as const } : useApp.getState().panelTab === "group" ? { panelTab: "profile" as const } : {}) });
-  }, [conversationId, kind, setPanel]);
+    setPanel({ panelBotId: null, sheetOpen: false });
+  }, [conversationId, setPanel]);
 
   if (!inline) {
     return (
-      <Sheet open={sheetOpen} onOpenChange={(v) => setPanel({ sheetOpen: v })} title="Details" className="w-[min(420px,calc(100vw-16px))] [&>div:first-child]:hidden">
+      <Sheet open={sheetOpen} onOpenChange={(v) => setPanel({ sheetOpen: v })} title="Live" className="w-[min(420px,calc(100vw-16px))] [&>div:first-child]:hidden">
         <PanelBody conversationId={conversationId} onClose={() => setPanel({ sheetOpen: false })} />
       </Sheet>
     );

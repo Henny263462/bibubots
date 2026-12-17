@@ -66,53 +66,55 @@ export function RoutinesTab({ botId }: { botId: string }) {
   return (
     <div className="flex h-full flex-col">
       {list.length ? (
-        <TabToolbar action={newButton}>
+        <TabToolbar className="mx-auto w-full max-w-[760px]" action={newButton}>
           <ToolbarHint>Zeitgesteuerte Aufgaben</ToolbarHint>
         </TabToolbar>
       ) : null}
       <div className="scroll-area min-h-0 flex-1 px-2 pb-4">
-        {q.isLoading ? (
-          <LoadingState />
-        ) : list.length === 0 ? (
-          <EmptyState
-            icon={<CalendarClock />}
-            text="Routinen lassen den Bot Aufgaben zu festen Zeiten erledigen, etwa jeden Morgen die Post zusammenfassen."
-            action={
-              <Button size="sm" variant="primary" onClick={() => edit(null)}>
-                <Plus className="size-3.5" /> Routine anlegen
-              </Button>
-            }
-          />
-        ) : (
-          <div className="space-y-0.5">
-            {list.map((r) => (
-              <ListRow
-                key={r.id}
-                onClick={() => edit(r)}
-                leading={
-                  <RowIcon>
-                    <CalendarClock />
-                  </RowIcon>
-                }
-                title={r.name}
-                subtitle={`${describeCron(r.cron)}${r.enabled && r.nextRunAt ? ` · nächste ${formatRelative(r.nextRunAt)}` : r.enabled ? "" : " · pausiert"}`}
-                trailing={
-                  <>
-                    <HoverActions>
-                      <IconButton label="Jetzt ausführen" size="sm" onClick={() => run(r)}>
-                        <Play />
-                      </IconButton>
-                      <IconButton label="Löschen" size="sm" onClick={() => remove(r)} className="hover:text-danger">
-                        <Trash2 />
-                      </IconButton>
-                    </HoverActions>
-                    <Switch aria-label={r.enabled ? "Pausieren" : "Aktivieren"} checked={r.enabled} onCheckedChange={(enabled) => patch(r, { enabled })} className="ml-1" />
-                  </>
-                }
-              />
-            ))}
-          </div>
-        )}
+        <div className="mx-auto w-full max-w-[760px]">
+          {q.isLoading ? (
+            <LoadingState />
+          ) : list.length === 0 ? (
+            <EmptyState
+              icon={<CalendarClock />}
+              text="Routinen lassen den Bot Aufgaben zu festen Zeiten erledigen, etwa jeden Morgen die Post zusammenfassen."
+              action={
+                <Button size="sm" variant="primary" onClick={() => edit(null)}>
+                  <Plus className="size-3.5" /> Routine anlegen
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-0.5">
+              {list.map((r) => (
+                <ListRow
+                  key={r.id}
+                  onClick={() => edit(r)}
+                  leading={
+                    <RowIcon>
+                      <CalendarClock />
+                    </RowIcon>
+                  }
+                  title={r.name}
+                  subtitle={`${describeCron(r.cron)}${r.enabled && r.nextRunAt ? ` · nächste ${formatRelative(r.nextRunAt)}` : r.enabled ? "" : " · pausiert"}`}
+                  trailing={
+                    <>
+                      <HoverActions>
+                        <IconButton label="Jetzt ausführen" size="sm" onClick={() => run(r)}>
+                          <Play />
+                        </IconButton>
+                        <IconButton label="Löschen" size="sm" onClick={() => remove(r)} className="hover:text-danger">
+                          <Trash2 />
+                        </IconButton>
+                      </HoverActions>
+                      <Switch aria-label={r.enabled ? "Pausieren" : "Aktivieren"} checked={r.enabled} onCheckedChange={(enabled) => patch(r, { enabled })} className="ml-1" />
+                    </>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       <RoutineDialog
         open={open}

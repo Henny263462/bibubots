@@ -1,0 +1,24 @@
+{
+  "name": "@bibubots/proton-mcp",
+  "version": "0.1.0",
+  "description": "MCP stdio server for Proton Mail, Calendar and Contacts (wraps the proton CLI)",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": { "proton-mcp": "dist/main.js" },
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "start": "node --import tsx src/main.ts",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "node-pty": "^1.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -4,8 +4,9 @@ import type { Activity, AppState, PanelTab, SocketStatus } from "./types";
 import type { Approval, Message, MessagePart } from "@bibubots/shared";
 import { create } from "zustand";
 import { clearActivitySeen, createApplyEvent } from "./events";
+import { insertSorted, pendingCopyOf, sortIds, swapOptimistic } from "./message-order";
 
-export type { Activity, AppState, ConvMessages, LoginState, PanelTab, SettingsTab, SocketStatus } from "./types";
+export type { Activity, AppState, BotSettingsTab, BoxTab, ConvMessages, GroupSettingsTab, LoginState, PanelTab, SettingsTab, SocketStatus } from "./types";
 export { previewOf } from "./events";
 
 const DRAFTS_KEY = "bibu-drafts";
@@ -35,56 +36,6 @@ function persistDrafts(drafts: Record<string, string>) {
 
 const byIdMap = <T extends { id: string }>(list: T[]) => Object.fromEntries(list.map((x) => [x.id, x])) as Record<string, T>;
 
-function sortIds(ids: string[], messages: Record<string, Message>) {
-  return [...ids].sort((a, b) => {
-    const ma = messages[a];
-    const mb = messages[b];
-    const ta = ma ? Date.parse(ma.createdAt) : 0;
-    const tb = mb ? Date.parse(mb.createdAt) : 0;
-    return ta - tb || (a < b ? -1 : a > b ? 1 : 0);
-  });
-}
-
-function insertSorted(ids: string[], id: string, messages: Record<string, Message>) {
-  if (ids.includes(id)) return ids;
-  const m = messages[id];
-  const t = m ? Date.parse(m.createdAt) : Date.now();
-  let i = ids.length;
-  while (i > 0) {
-    const prev = messages[ids[i - 1]!];
-    if (!prev || Date.parse(prev.createdAt) <= t) break;
-    i--;
-  }
-  const next = ids.slice();
-  next.splice(i, 0, id);
-  return next;
-}
-
-/** The optimistic message (still sending) that `m` — a user message new to the client — confirms. */
-function pendingCopyOf(s: AppState, m: Message): string | null {
-  if (m.author.kind !== "user" || m.taskId) return null;
-  const ids = s.convMessages[m.conversationId]?.ids ?? [];
-  const sig = signature(m);
-  return ids.find((id) => s.outbox[id] === "sending" && s.messages[id] && signature(s.messages[id]!) === sig) ?? null;
-}
-
-function signature(m: Message) {
-  return JSON.stringify(m.parts.map((p) => (p.type === "text" ? p.text.trim() : p.type === "attachment" ? p.attachmentId : p.type)).sort());
-}
-
-/** Replace an optimistic message by the server's copy: same list slot, same render key. */
-function swapOptimistic(s: AppState, localId: string, real: Message): Partial<AppState> {
-  const messages = { ...s.messages, [real.id]: real };
-  delete messages[localId];
-  const outbox = { ...s.outbox };
-  delete outbox[localId];
-  const cur = s.convMessages[real.conversationId];
-  const convMessages = cur
-    ? { ...s.convMessages, [real.conversationId]: { ...cur, ids: sortIds(cur.ids.map((id) => (id === localId ? real.id : id)), messages) } }
-    : s.convMessages;
-  return { messages, outbox, convMessages, renderKeys: { ...s.renderKeys, [real.id]: s.renderKeys[localId] ?? localId } };
-}
-
 const initial = () => ({
   status: "loading" as const,
   user: null,
@@ -109,12 +60,16 @@ const initial = () => ({
   replyTo: {},
   panelOpen: load<boolean>(PANEL_KEY, true),
   sheetOpen: false,
-  panelTab: "profile" as PanelTab,
+  panelTab: "screen" as PanelTab,
   panelBotId: null,
   taskDrawerId: null,
   worklogMessageIds: null,
   createBotOpen: false,
   settingsTab: null,
+  boxTarget: null,
+  botSettings: null,
+  groupSettings: null,
+  extensionsTab: null,
   createGroupOpen: false,
 });
 
@@ -317,6 +272,19 @@ export const useApp = create<AppState>()((set, get) => {
     },
     openSettings(tab) {
       set({ settingsTab: tab });
+    },
+    openBox(target = {}) {
+      set((s) => ({ settingsTab: "box", boxTarget: { tab: target.tab ?? (target.path ? "files" : (s.boxTarget?.tab ?? "files")), path: target.path, key: (s.boxTarget?.key ?? 0) + 1 } }));
+    },
+    openBotSettings(botId, tab = "profile", opts = {}) {
+      // One settings dialog at a time: the bot dialog replaces the group dialog (and back).
+      set(botId ? { botSettings: { botId, tab, fromGroupId: opts.fromGroupId }, groupSettings: null } : { botSettings: null });
+    },
+    openGroupSettings(conversationId, tab = "general") {
+      set(conversationId ? { groupSettings: { conversationId, tab }, botSettings: null } : { groupSettings: null });
+    },
+    openExtensions(tab = "discover") {
+      set({ extensionsTab: tab });
     },
     setCreateBotOpen(v) {
       set({ createBotOpen: v });

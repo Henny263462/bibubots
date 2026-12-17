@@ -49,7 +49,8 @@ function ChatHeader({ conversation }: { conversation: Conversation }) {
     }
   };
 
-  const openPanel = (tab?: "profile" | "group") => (tab ? showPanel({ tab, botId: null }) : showPanel({ toggle: true }));
+  const openSettings = () =>
+    conversation.kind === "group" ? useApp.getState().openGroupSettings(conversation.id) : conversation.botId && useApp.getState().openBotSettings(conversation.botId);
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-2 md:px-4">
@@ -59,7 +60,7 @@ function ChatHeader({ conversation }: { conversation: Conversation }) {
         </Link>
       </IconButton>
       <button
-        onClick={() => openPanel(conversation.kind === "group" ? "group" : "profile")}
+        onClick={openSettings}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl py-1 pr-2 pl-1 text-left transition-colors duration-[120ms] hover:bg-hover md:flex-none"
       >
         {bot ? <BotAvatar botId={bot.id} size={34} /> : <GroupAvatar botIds={memberIds} size={34} />}
@@ -79,7 +80,7 @@ function ChatHeader({ conversation }: { conversation: Conversation }) {
           </IconButton>
         </DropdownTrigger>
         <DropdownContent>
-          <DropdownItem onSelect={() => openPanel(conversation.kind === "group" ? "group" : "profile")}>
+          <DropdownItem onSelect={openSettings}>
             <Pencil /> {conversation.kind === "group" ? "Gruppe bearbeiten" : "Bot bearbeiten"}
           </DropdownItem>
           {!conversation.archived ? (
@@ -92,7 +93,7 @@ function ChatHeader({ conversation }: { conversation: Conversation }) {
           </DropdownItem>
         </DropdownContent>
       </Dropdown>
-      <IconButton label={panelOpen ? "Seitenleiste schließen" : "Seitenleiste öffnen"} tooltipSide="bottom" onClick={() => openPanel()} className={cn(panelOpen && "lg:text-fg")}>
+      <IconButton label={panelOpen ? "Live-Ansicht schließen" : "Live-Ansicht öffnen (Bildschirm, Aufträge)"} tooltipSide="bottom" onClick={() => showPanel({ toggle: true })} className={cn(panelOpen && "lg:text-fg")}>
         <PanelRight />
       </IconButton>
     </header>

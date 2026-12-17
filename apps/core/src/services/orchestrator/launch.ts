@@ -126,7 +126,7 @@ export async function launchRun(host: LaunchHost, opts: LaunchOpts): Promise<Run
     prompt: opts.prompt,
     ...(opts.resumeSessionId ? { resumeSessionId: opts.resumeSessionId } : {}),
     mcp: { url: `${core.config.coreInternalUrl}/mcp`, token, mode },
-    skills: skills.map((s) => ({ name: s.name, description: s.description, body: s.body })),
+    skills,
     ...(display !== undefined ? { display } : {}),
     permission: "ask",
     ...(opts.budgetSeconds ? { budgetSeconds: opts.budgetSeconds } : {}),

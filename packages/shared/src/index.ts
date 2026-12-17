@@ -9,3 +9,4 @@ export * from "./runtime";
 export * from "./desktop";
 export * from "./logos";
 export * from "./storage";
+export * from "./extensions";

@@ -42,6 +42,13 @@ export async function writeSkills(cwd: string, skills: SkillFile[], opts: { prun
       const dir = path.join(base, skillDirName(skill.name));
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, "SKILL.md"), renderSkill(skill), "utf8");
+      for (const [rel, text] of Object.entries(skill.files ?? {})) {
+        const target = path.resolve(dir, rel);
+        // Only plain relative paths inside the skill folder.
+        if (!target.startsWith(path.resolve(dir) + path.sep) || rel === "SKILL.md") continue;
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, text, "utf8");
+      }
       await writeFile(path.join(dir, MARKER), "", "utf8");
     }
     if (!opts.prune) continue;

@@ -134,6 +134,10 @@ export const toSkill = (s: SkillRow): Skill => ({
   name: s.name,
   description: s.description,
   body: s.body,
+  files: (s.files ?? {}) as Record<string, string>,
+  source: s.source ?? null,
+  pluginId: s.pluginId ?? null,
+  enabled: s.enabled,
   createdAt: s.createdAt.toISOString(),
 });
 

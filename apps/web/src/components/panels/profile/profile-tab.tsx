@@ -33,14 +33,16 @@ export function ProfileTab({ bot }: { bot: Bot }) {
   return (
     <div className="relative h-full">
       <div className="scroll-area h-full px-4 pt-4 pb-24">
-        <ProfileOverview bot={bot} />
-        <SectionTitle className="mt-6 mb-2">Einstellungen</SectionTitle>
-        <div className="space-y-2">
-          <GeneralCard {...card("general", "general")} />
-          <BehaviorCard {...card("behavior", "behavior")} />
-          <AppearanceCard {...card("appearance", "appearance")} seed={bot.id} />
-          <ModelCard {...card("model", "model")} />
-          <AdvancedCard {...card("advanced", "tools")} bot={bot} />
+        <div className="mx-auto w-full max-w-[728px]">
+          <ProfileOverview bot={bot} />
+          <SectionTitle className="mt-6 mb-2">Einstellungen</SectionTitle>
+          <div className="space-y-2">
+            <GeneralCard {...card("general", "general")} />
+            <BehaviorCard {...card("behavior", "behavior")} />
+            <AppearanceCard {...card("appearance", "appearance")} seed={bot.id} />
+            <ModelCard {...card("model", "model")} />
+            <AdvancedCard {...card("advanced", "tools")} bot={bot} />
+          </div>
         </div>
       </div>
       <SaveBar show={changed} saving={saving} onDiscard={discard} onSave={() => void save()} />

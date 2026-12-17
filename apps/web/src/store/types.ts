@@ -1,3 +1,4 @@
+import type { ExtensionsTab } from "@/components/extensions/extensions-dialog";
 import type {
   Approval,
   Bootstrap,
@@ -34,7 +35,12 @@ export interface LoginState {
 
 export type SocketStatus = "connecting" | "open" | "closed";
 
-export type PanelTab = "profile" | "screen" | "tasks" | "memory" | "routines" | "skills" | "group";
+/** Live views in the right panel. Settings live in dialogs (bot, group, app settings). */
+export type PanelTab = "screen" | "tasks";
+
+export type BotSettingsTab = "profile" | "memory" | "routines" | "skills";
+export type GroupSettingsTab = "general" | "members";
+export type BoxTab = "desktop" | "files" | "terminal";
 
 export interface AppState {
   status: "loading" | "ready" | "error";
@@ -66,7 +72,7 @@ export interface AppState {
   /** Overlay panel on narrow screens (not persisted). */
   sheetOpen: boolean;
   panelTab: PanelTab;
-  /** In group chats: which member bot the panel shows (null = group settings). */
+  /** In group chats: which member bot the live panel shows (null = the first member). */
   panelBotId: string | null;
   taskDrawerId: string | null;
   /** Messages whose worklog (tool, thinking and notice steps) is open in the drawer, in order. */
@@ -74,6 +80,14 @@ export interface AppState {
   createBotOpen: boolean;
   /** Open settings dialog tab; null = closed. */
   settingsTab: SettingsTab | null;
+  /** Where the Box section should jump to (set by `openBox`; `key` changes on every request). */
+  boxTarget: { tab: BoxTab; path?: string; key: number } | null;
+  /** Open bot settings dialog; `fromGroupId` shows a way back to that group's dialog. */
+  botSettings: { botId: string; tab: BotSettingsTab; fromGroupId?: string } | null;
+  /** Open group settings dialog (conversation id + section). */
+  groupSettings: { conversationId: string; tab: GroupSettingsTab } | null;
+  /** Open extensions dialog tab; null = closed. */
+  extensionsTab: ExtensionsTab | null;
   createGroupOpen: boolean;
 
   // actions
@@ -102,6 +116,10 @@ export interface AppState {
   openWorklog(messageIds: string | string[] | null): void;
   setCreateBotOpen(v: boolean): void;
   openSettings(tab: SettingsTab | null): void;
+  openBox(target?: { tab?: BoxTab; path?: string }): void;
+  openBotSettings(botId: string | null, tab?: BotSettingsTab, opts?: { fromGroupId?: string }): void;
+  openGroupSettings(conversationId: string | null, tab?: GroupSettingsTab): void;
+  openExtensions(tab?: ExtensionsTab | null): void;
   setCreateGroupOpen(v: boolean): void;
   markRead(conversationId: string): void;
   setLogin(l: LoginState): void;
@@ -109,4 +127,4 @@ export interface AppState {
   reset(): void;
 }
 
-export type SettingsTab = "general" | "notifications" | "passkeys" | "harnesses" | "usage" | "storage" | "rules" | "kill";
+export type SettingsTab = "general" | "notifications" | "passkeys" | "harnesses" | "usage" | "storage" | "rules" | "kill" | "box" | "admin";

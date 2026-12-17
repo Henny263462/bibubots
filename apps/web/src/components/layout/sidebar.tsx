@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, Bot as BotIcon, MessageCircle, Plus, Search, ShieldCheck, Users, X } from "lucide-react";
+import { Archive, ArrowLeft, Bot as BotIcon, MessageCircle, Plus, Puzzle, Search, ShieldCheck, Users, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -68,6 +68,9 @@ export function Sidebar({ activeId, className }: { activeId: string | null; clas
           </div>
         ) : null}
         <UsageRing />
+        <IconButton label="Erweiterungen" tooltipSide="bottom" onClick={() => useApp.getState().openExtensions()}>
+          <Puzzle />
+        </IconButton>
         <Dropdown>
           <DropdownTrigger asChild>
             <IconButton label="Neu" tooltipSide="bottom">

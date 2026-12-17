@@ -511,6 +511,14 @@ textarea:focus-visible {
     background: none !important;
     color: var(--muted) !important;
   }
+  /* Radix overlays: appear and disappear without movement. */
+  .anim-overlay,
+  .anim-dialog,
+  .anim-pop,
+  .anim-sheet-right,
+  .anim-sheet-left {
+    animation: none !important;
+  }
   *,
   *::before,
   *::after {
@@ -565,24 +573,18 @@ textarea:focus-visible {
     opacity: 0;
   }
 }
+/* Scale only: centred dialogs position themselves with the `translate` property (Tailwind v4),
+   which composes with `transform`. A translate here would offset them twice while animating. */
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: scale(0.98);
   }
 }
 @keyframes dialog-out {
-  from {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    transform: scale(0.98);
   }
 }
 @keyframes pop-in {

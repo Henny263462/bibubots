@@ -21,6 +21,11 @@ COPY . .
 # No install scripts: nothing native runs here, the runtime deps are installed in stage 2.
 RUN pnpm install ${PNPM_INSTALL_FLAGS} --ignore-scripts --filter "bibubots" --filter "@bibubots/box-agent..." \
  && pnpm --filter @bibubots/box-agent run build
+# Connector container parts (same image, other entrypoint): connector-agent and the Proton MCP server.
+RUN pnpm install ${PNPM_INSTALL_FLAGS} --ignore-scripts --filter "bibubots" --filter "@bibubots/box-agent..." \
+      --filter "@bibubots/connector-agent..." --filter "@bibubots/proton-mcp..." \
+ && pnpm --filter @bibubots/connector-agent run build \
+ && pnpm --filter @bibubots/proton-mcp run build
 
 # ---------------------------------------------------------------------------
 # 2) Runtime node_modules of the bundle (node-pty is compiled here: no Linux prebuilds)
@@ -28,6 +33,14 @@ RUN pnpm install ${PNPM_INSTALL_FLAGS} --ignore-scripts --filter "bibubots" --fi
 FROM node:${NODE_VERSION}-bookworm AS deps
 WORKDIR /opt/box-agent
 COPY --from=builder /src/apps/box-agent/dist/ ./
+RUN npm install --omit=dev --no-audit --no-fund \
+ && npm cache clean --force \
+ && test -f node_modules/node-pty/build/Release/pty.node
+
+# 2b) Runtime node_modules of proton-mcp (node-pty for `proton-mcp login`)
+FROM node:${NODE_VERSION}-bookworm AS proton-deps
+WORKDIR /opt/proton-mcp
+COPY --from=builder /src/apps/proton-mcp/dist/ ./
 RUN npm install --omit=dev --no-audit --no-fund \
  && npm cache clean --force \
  && test -f node_modules/node-pty/build/Release/pty.node
@@ -86,6 +99,32 @@ RUN npm install -g @openai/codex@${CODEX_VERSION} --no-audit --no-fund \
  && test -x "$claude_bin" \
  && ln -s "$claude_bin" /usr/local/bin/claude \
  && claude --version && codex --version
+
+# ---- Connector container: same image, entrypoint `node /opt/connector-agent/main.js` -----------
+# proton CLI (github.com/roman-16/proton-cli, MIT), pinned static Go binary, checksum from the
+# release's checksums.txt. `npx` (for npm-based MCP servers) ships with the node base image.
+ARG TARGETARCH
+ARG PROTON_CLI_VERSION=5.8.1
+ARG PROTON_CLI_SHA256_AMD64=84f208e5c978e30bb2c39f1bd4d5a350615cedfd37f16bc466eb66c340c3c3aa
+ARG PROTON_CLI_SHA256_ARM64=ac1845b83df0a08c7cf1b6d4598df492a64cc99bf591b3d119748e4b91693fef
+RUN arch="${TARGETARCH:-$(dpkg --print-architecture)}" \
+ && case "$arch" in \
+      amd64) sum="$PROTON_CLI_SHA256_AMD64" ;; \
+      arm64) sum="$PROTON_CLI_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /usr/local/bin/proton "https://github.com/roman-16/proton-cli/releases/download/v${PROTON_CLI_VERSION}/proton-cli_linux_${arch}" \
+ && echo "${sum}  /usr/local/bin/proton" | sha256sum -c - \
+ && chmod 755 /usr/local/bin/proton \
+ && PROTON_NO_UPDATE_CHECK=1 PROTON_NO_LOG=1 proton version
+COPY --from=builder /src/apps/connector-agent/dist/ /opt/connector-agent/
+COPY --from=proton-deps /opt/proton-mcp /opt/proton-mcp
+# /data: the connector's per-person volume; a fresh volume takes over this (bibu-owned) directory.
+RUN chmod 755 /opt/proton-mcp/main.js \
+ && ln -s /opt/proton-mcp/main.js /usr/local/bin/proton-mcp \
+ && mkdir -p /data && chown 1000:1000 /data \
+ && proton-mcp --version && npx --version
+# ---- end connector container ----------------------------------------------------------------------
 
 # Entrypoint: hides BOX_TOKEN from /proc/<pid>/environ, then execs tini.
 COPY box/entrypoint.sh /usr/local/bin/bibu-entrypoint

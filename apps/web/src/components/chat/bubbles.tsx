@@ -10,6 +10,7 @@ import { Markdown } from "./markdown";
 import { AttachmentView, Thinking } from "./message-parts";
 import { NoticePart } from "./notice-part";
 import { QuoteBlock } from "./quote";
+import { SuggestionCard } from "./suggestion-card";
 import { TaskCard } from "./task-card";
 import { ToolStep } from "./tool-step";
 import { stepParts } from "./worklog";
@@ -35,7 +36,8 @@ const BUBBLE = "bubble relative w-fit min-w-0 max-w-[86%] px-3.5 py-2 text-[15px
 export function botLayout(m: Message, showSteps: boolean) {
   const hasText = m.parts.some((p) => p.type === "text" && p.text.length > 0);
   const other = m.parts.some(
-    (p) => p.type === "attachment" || p.type === "task" || p.type === "approval" || (showSteps && (p.type === "notice" || p.type === "tool" || p.type === "thinking")),
+    (p) =>
+      p.type === "attachment" || p.type === "task" || p.type === "approval" || p.type === "suggestion" || (showSteps && (p.type === "notice" || p.type === "tool" || p.type === "thinking")),
   );
   return { bubble: hasText, visible: hasText || other || m.status === "error", steps: stepParts(m.parts).length };
 }
@@ -122,6 +124,8 @@ export function BotBody({ message, showSteps, pos, onJump }: { message: Message;
                 <ApprovalCardById approvalId={p.approvalId} />
               </div>
             );
+          case "suggestion":
+            return <SuggestionCard key={s.key} part={p} />;
           case "notice":
             return (
               <div key={s.key} className="pl-1">

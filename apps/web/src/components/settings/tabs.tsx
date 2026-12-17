@@ -1,7 +1,10 @@
 "use client";
 
-import { Bell, Gauge, HardDrive, KeyRound, ListChecks, Plug, Power, Settings2, type LucideIcon } from "lucide-react";
+import { Bell, Box, Gauge, HardDrive, KeyRound, ListChecks, Plug, Power, Settings2, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
+import { AdminSettings } from "@/components/admin/admin-settings";
+import { BoxView } from "@/components/box/box-page";
+import type { SectionDef } from "@/components/ui/section-dialog";
 import type { SettingsTab } from "@/store/app";
 import { HarnessLogins } from "./harness-logins";
 import { PasskeySettings } from "./passkeys";
@@ -13,13 +16,10 @@ import { StorageSettings } from "./storage";
 import { UsageSettings } from "./usage";
 import { SettingsSection } from "@/components/layout/page";
 
-export type TabDef = {
-  id: SettingsTab;
-  label: string;
-  icon: LucideIcon;
-  group: "app" | "bots";
-  /** Extra words the search matches. */
-  keywords: string;
+export type TabDef = SectionDef<SettingsTab> & {
+  group: "app" | "bots" | "box" | "admin";
+  /** Only listed for admins. */
+  adminOnly?: boolean;
   Body: ComponentType;
 };
 
@@ -69,9 +69,19 @@ export const TABS: TabDef[] = [
   },
   { id: "rules", label: "Regeln", icon: ListChecks, group: "bots", keywords: "erlauben verbieten fragen freigaben werkzeuge", Body: RuleSettings },
   { id: "kill", label: "Not-Aus", icon: Power, group: "bots", keywords: "stopp anhalten notfall", Body: KillSwitchSettings },
+  { id: "box", label: "Box", icon: Box, group: "box", layout: "fill", keywords: "dateien terminal desktop computer ordner hochladen", Body: BoxView },
+  {
+    id: "admin",
+    label: "Verwaltung",
+    icon: Wrench,
+    group: "admin",
+    adminOnly: true,
+    keywords: "admin personen nutzer instanz limits firecrawl google workspace harnesses status speicher",
+    Body: AdminSettings,
+  },
 ];
 
-export const GROUP_LABEL: Record<TabDef["group"], string | null> = { app: null, bots: "Bots" };
+export const GROUP_LABEL: Record<TabDef["group"], string | null> = { app: null, bots: "Bots", box: "Deine Box", admin: "Instanz" };
 
 /** Old `/settings#…` anchors → tab. */
 export const HASH_TAB: Record<string, SettingsTab> = {
@@ -80,4 +90,6 @@ export const HASH_TAB: Record<string, SettingsTab> = {
   speicher: "storage",
   "not-aus": "kill",
   harnesses: "harnesses",
+  box: "box",
+  verwaltung: "admin",
 };

@@ -27,6 +27,7 @@ import {
 } from "./entities";
 import { BoxSpaceApi } from "./box-space";
 import { StorageApi } from "./storage";
+import { ExtensionsApi } from "./extensions";
 
 /**
  * REST contract. Keys are "METHOD /path/:param". core implements exactly these routes;
@@ -194,7 +195,7 @@ export const API = {
   "DELETE /api/memories/:id": r({ output: Ok }),
   "GET /api/skills": r({ query: z.object({ botId: z.string().optional() }), output: z.array(Skill) }),
   "POST /api/skills": r({ body: Skill.pick({ botId: true, name: true, description: true, body: true }), output: Skill }),
-  "PATCH /api/skills/:id": r({ body: Skill.pick({ description: true, body: true }).partial(), output: Skill }),
+  "PATCH /api/skills/:id": r({ body: Skill.pick({ description: true, body: true, enabled: true }).partial(), output: Skill }),
   "DELETE /api/skills/:id": r({ output: Ok }),
   "GET /api/routines": r({ query: z.object({ botId: z.string().optional() }), output: z.array(Routine) }),
   "POST /api/routines": r({ body: Routine.pick({ botId: true, name: true, cron: true, prompt: true, enabled: true }), output: Routine }),
@@ -242,6 +243,9 @@ export const API = {
 
   // Harness installs, storage management, usage (storage.ts)
   ...StorageApi,
+
+  // Extensions: MCP servers, skills, plugins (extensions.ts)
+  ...ExtensionsApi,
 } as const satisfies Record<string, RouteDef>;
 
 export type ApiRoutes = typeof API;

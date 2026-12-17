@@ -33,7 +33,7 @@ const tokenize = (s: string) =>
     .filter((t) => t.length >= 2);
 
 /** Keyword scoring over name (3), group (2) and description (1); prefix matches count half. */
-export function searchTools(tools: ToolDef[], query: string, limit: number): ToolDef[] {
+export function searchTools<T extends { name: string; description: string; group: string }>(tools: T[], query: string, limit: number): T[] {
   const terms = tokenize(query);
   if (terms.length === 0) return tools.slice(0, limit);
   const scored = tools.map((t) => {

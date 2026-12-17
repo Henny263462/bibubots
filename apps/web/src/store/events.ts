@@ -17,6 +17,7 @@ export function previewOf(m: Message): string {
     if (p.type === "attachment") return `📎 ${p.name}`;
     if (p.type === "task") return "Auftrag gestartet";
     if (p.type === "approval") return "Freigabe nötig";
+    if (p.type === "suggestion") return `Vorschlag: ${p.name}`;
     if (p.type === "notice") return p.text;
     if (p.type === "tool") return p.title;
   }

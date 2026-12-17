@@ -10,6 +10,10 @@ import { ApprovalService } from "./services/approvals.js";
 import { BotService } from "./services/bots.js";
 import { ChatService } from "./services/chat.js";
 import { MemoryService, RoutineService, SkillService, UndoService } from "./services/content.js";
+import { ConnectorRuntime } from "./box/connectors.js";
+import { ConnectorClient } from "./services/connector-client.js";
+import { connectorPort } from "./services/extensions/connector-port.js";
+import { ExtensionService } from "./services/extensions/service.js";
 import { HarnessService } from "./services/harness.js";
 import { HarnessInstallService } from "./services/harness-install.js";
 import { StorageService } from "./services/storage.js";
@@ -49,6 +53,7 @@ export class Core {
   readonly installs: HarnessInstallService;
   readonly storage: StorageService;
   readonly usage: UsageService;
+  readonly extensions: ExtensionService;
 
   private constructor(
     readonly config: Config,
@@ -75,6 +80,11 @@ export class Core {
     this.installs = new HarnessInstallService(this);
     this.storage = new StorageService(this);
     this.usage = new UsageService(this);
+    this.extensions = new ExtensionService(this);
+    // Local (stdio) MCP servers run in a per-person connector container (or CONNECTOR_URL in dev).
+    if (config.boxRuntime === "docker" || process.env.CONNECTOR_URL) {
+      this.extensions.connector = connectorPort(new ConnectorClient(new ConnectorRuntime(config)));
+    }
     this.auth = createAuth(config, this.db, {
       onUserCreated: async (userId) => {
         await this.settings.updateUser(userId, {});

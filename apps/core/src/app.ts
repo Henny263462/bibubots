@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Core } from "./core.js";
 import { registerApiRoutes } from "./routes/api.js";
+import { registerExtensionRoutes } from "./routes/extensions.js";
 import { registerBoxSpaceRoutes } from "./routes/box-space.js";
 import { registerFileRoutes } from "./routes/files.js";
 import { registerStorageRoutes } from "./routes/storage.js";
@@ -38,6 +39,7 @@ export function createApp(core: Core) {
 
   registerWsRoutes(app, core);
   registerFileRoutes(app, core);
+  registerExtensionRoutes(app, core);
   registerApiRoutes(app, core);
   // Box page: files, desktop, terminals of the person's own box.
   registerBoxSpaceRoutes(app, core);

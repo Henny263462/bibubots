@@ -12,6 +12,7 @@ import { AVATAR, Bubble, INSET, PAD, riseIn, StackMeta, SwipeReply, type Tone, u
 import { hasCodeBlock, Markdown } from './markdown';
 import { ApprovalCard, AttachmentView, NoticeView, ReactionPill, TaskCard, Thinking, ToolGroupView } from './parts';
 import { QuoteBlock } from './quote';
+import { SuggestionCard } from './suggestion-card';
 import { Txt } from './ui';
 import { hasVisibleContent, isVisiblePart, openWorklog, stepCount, stepsLabel } from './worklog';
 
@@ -164,7 +165,7 @@ export const MessageView = memo(function MessageView({
   }
 
   const inBubble = segs.filter((s) => s.kind === 'part' && (s.part.type === 'text' || s.part.type === 'attachment'));
-  const cards = segs.filter((s) => s.kind === 'part' && (s.part.type === 'task' || s.part.type === 'approval'));
+  const cards = segs.filter((s) => s.kind === 'part' && (s.part.type === 'task' || s.part.type === 'approval' || s.part.type === 'suggestion'));
   const stepsInline = inlineSteps ? segs.filter((s) => s.kind === 'tools' || (s.kind === 'part' && s.part.type === 'thinking')) : [];
   const notices = inlineSteps ? segs.filter((s) => s.kind === 'part' && s.part.type === 'notice') : [];
   const hasText = inBubble.some((s) => s.kind === 'part' && (s.part.type !== 'text' || !!s.part.text.trim()));
@@ -272,6 +273,8 @@ function renderPart(s: Segment, message: Message, tone: Tone): ReactNode {
       return <TaskCard taskId={p.taskId} />;
     case 'approval':
       return <ApprovalCard approvalId={p.approvalId} />;
+    case 'suggestion':
+      return <SuggestionCard part={p} />;
     case 'notice':
       return <NoticeView part={p} />;
     case 'tool':

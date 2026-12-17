@@ -251,6 +251,30 @@ export const TOOLS = [
     input: z.object({ name: z.string() }),
   }),
 
+  // ---- extensions (suggest MCP servers / skills / plugins; installing is always the person's click) ----
+  def({
+    name: "extensions_search",
+    group: "extensions",
+    risk: "read",
+    description:
+      "Search installable extensions: MCP servers (connect services like Gmail, Calendar, Proton, Notion), skills (reusable instructions) and plugins. Shows what is installed already.",
+    input: z.object({
+      query: z.string().min(2).describe("What you need, e.g. \"gmail\", \"kalender\", \"pdf\""),
+      kind: z.enum(["mcp", "skill", "plugin"]).optional(),
+    }),
+  }),
+  def({
+    name: "extension_suggest",
+    group: "extensions",
+    risk: "write",
+    description:
+      "Suggest an extension to the person (shows a card with an install button in the chat). Use the id from extensions_search. Suggest once per need, explain the benefit in one German sentence. You cannot install yourself.",
+    input: z.object({
+      catalogId: z.string().describe("id from extensions_search"),
+      reason: z.string().min(5).max(300).describe("German, one sentence: what you could do with it"),
+    }),
+  }),
+
   // ---- browser (box, CDP, parallel tabs) ----
   def({
     name: "browser_open",
@@ -444,6 +468,6 @@ export const TOOLS = [
 
 export type ToolName = (typeof TOOLS)[number]["name"];
 
-export const ALWAYS_ON_GROUPS: readonly ToolGroup[] = ["chat", "tasks", "memory"];
+export const ALWAYS_ON_GROUPS: readonly ToolGroup[] = ["chat", "tasks", "memory", "extensions"];
 
 export const toolByName = (name: string): ToolDef | undefined => TOOLS.find((t) => t.name === name);

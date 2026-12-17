@@ -23,12 +23,12 @@ describe("skills", () => {
   it("writes both skill roots and prunes only managed folders", async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), "bibu-skills-"));
     await writeSkills(dir, [
-      { name: "a", description: "A", body: "x" },
-      { name: "b", description: "B", body: "y" },
+      { name: "a", description: "A", body: "x", files: {} },
+      { name: "b", description: "B", body: "y", files: {} },
     ]);
     await mkdir(path.join(dir, ".claude", "skills", "user-made"), { recursive: true });
     await writeFile(path.join(dir, ".claude", "skills", "user-made", "SKILL.md"), "mine");
-    await writeSkills(dir, [{ name: "a", description: "A2", body: "x2" }], { prune: true });
+    await writeSkills(dir, [{ name: "a", description: "A2", body: "x2", files: {} }], { prune: true });
     expect((await readdir(path.join(dir, ".claude", "skills"))).sort()).toEqual(["a", "user-made"]);
     expect((await readdir(path.join(dir, ".agents", "skills"))).sort()).toEqual(["a"]);
     expect(await readFile(path.join(dir, ".agents", "skills", "a", "SKILL.md"), "utf8")).toContain("description: \"A2\"");
